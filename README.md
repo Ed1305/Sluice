@@ -19,9 +19,11 @@ browser bridge are all original work.
 - **Resume that actually resumes.** Kill the process at 40% and it starts again at 40%.
 - **Honest fallback.** If a server ignores `Range`, the app notices on the first response,
   drops to a single connection and says resume is unsupported rather than pretending.
-- **Video downloads.** A floating panel appears over players on pages where a stream is
-  detected. HLS and DASH manifests are parsed, qualities offered, separate audio and video
-  tracks downloaded and muxed with ffmpeg.
+- **Video downloads.** A "Download this video" button appears at the top-right of any video
+  when you hover it or it starts playing: every site, embedded players in iframes, players
+  added after the page loads, and players hidden in shadow DOM. HLS and DASH manifests are
+  parsed, qualities offered, separate audio and video tracks downloaded and muxed with
+  ffmpeg. DRM players show "Protected video" instead.
 - **Browser integration with nothing to paste.** An MV3 extension pins its own ID with a
   public key, so the app can register itself with every installed browser in one click.
 - **Scheduler and queues.** Named queues with start and stop times, overnight windows that
@@ -145,6 +147,18 @@ crawling         depth 0 and 1, file type filters, path confinement, page limits
 59 passed, 0 failed
 ```
 
+The extension has its own checks:
+
+```
+$ node --test tests/extension/*.test.js          # what counts as a video, which one a button sends
+$ CHROMIUM=/path/to/chromium node tests/extension/browser-test.js [screenshot-dir]
+```
+
+The second loads the extension into a real Chromium with a stand-in native host and clicks
+the button on a plain video, an HLS player, a player in a cross-origin iframe, a player added
+late inside a closed shadow root, a DRM player and a fullscreen player. It needs Playwright
+and ffmpeg.
+
 The tests run against real `HttpListener` servers on loopback that honour ranges, ignore
 them, go chunked, or drop the connection partway through — real sockets, not a mocked
 handler. The end-to-end video test genuinely encodes a six-second clip, segments it into
@@ -161,7 +175,7 @@ src/Sluice.Store       the catalog and queues     zero deps, atomic JSON
 src/Sluice.Ipc         the wire contract          shared by bridge and app
 src/Sluice.Bridge      native messaging host      a dumb, deliberately tiny relay
 src/Sluice.App         WPF shell, tray, dialogs   Windows only
-src/Sluice.Extension   MV3 extension + video panel
+src/Sluice.Extension   MV3 extension + "Download this video" button
 tests/                 the suite above
 setup/sluice.iss       Inno Setup installer
 docs/SIGNING.md        code signing, and what it costs
@@ -178,8 +192,10 @@ tools/                 icon, extension key, contrast checker, dev certificate
   muxing. Invoked as a separate process and only ever with `-c copy`, so streams are remuxed
   rather than re-encoded.
 - **Per-site video quirks are not handled.** Sites that hide their manifest behind page
-  script, or sign segment URLs with short-lived tokens, will not work. This is the permanent
-  maintenance cost of any video downloader.
+  script, or sign segment URLs with short-lived tokens, will not work. YouTube is one of them:
+  its player fetches separate picture and sound tracks in signed pieces with no manifest, so
+  the button there says it has not found the stream. This is the permanent maintenance cost
+  of any video downloader.
 - **The WPF layer has not been run.** The engine, media, spider, store, IPC and bridge are
   all compiled and tested; the WPF project was written without a Windows machine to hand, so
   expect the first `dotnet build` on Windows to turn up a few ordinary errors there.

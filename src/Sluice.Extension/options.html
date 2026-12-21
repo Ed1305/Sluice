@@ -36,6 +36,15 @@
     <label for="enabled" style="margin:0">Take over downloads</label>
   </div>
 
+  <div class="row">
+    <input type="checkbox" id="overlayEnabled" />
+    <label for="overlayEnabled" style="margin:0">Show a "Download this video" button over videos</label>
+  </div>
+
+  <label for="overlayHidden">Don't show the video button on these sites</label>
+  <textarea id="overlayHidden" spellcheck="false" style="min-height:70px"></textarea>
+  <div class="hint">One hostname per line. The button's own "Don't show this button on…" link adds to this list.</div>
+
   <label for="extensions">File types to take over</label>
   <textarea id="extensions" spellcheck="false"></textarea>
   <div class="hint">Comma or space separated, no dots. Leave empty to take over everything.</div>

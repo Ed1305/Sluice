@@ -159,16 +159,49 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 /* --- popup / options messaging -------------------------------------------- */
 
-/** A click on the floating panel: hand the manifest URL to the app, which parses it. */
-async function handOverStream({ stream, title, pageUrl }) {
+/**
+ * A click on the floating "Download this video" button, or on a video in the popup.
+ *
+ * A manifest (HLS/DASH) goes over as "media": the app reads it and offers the qualities it
+ * carries, and refuses DRM-protected ones. A plain video file goes over as an ordinary "add",
+ * which keeps the page's cookies and user agent on the request (the media path does not
+ * send cookies yet) and gives the download the page's title as its name.
+ */
+async function handOverStream({ stream, title, pageUrl }, sender) {
+  if (!stream || !/^https?:/i.test(stream.url || "")) {
+    return { ok: false, detail: "That video has no web address Sluice can download." };
+  }
+
+  // A player inside an iframe only knows the iframe's own title ("Embedded video" and the
+  // like); the tab's title is what the user would call the video.
+  const fromSubframe = sender && typeof sender.frameId === "number" && sender.frameId !== 0;
+  const name = (fromSubframe && sender.tab?.title) || title || sender?.tab?.title || "";
+  const referrer = pageUrl || sender?.url || sender?.tab?.url || "";
+
+  if (stream.kind === "file") {
+    const reply = await sendToHost({
+      v: 1,
+      action: "add",
+      url: stream.url,
+      referrer,
+      userAgent: navigator.userAgent,
+      cookies: await cookieHeaderFor(stream.url),
+      fileName: globalThis.SluiceCore.fileNameFor(name, stream.url),
+      title: name,
+      sizeHint: typeof stream.size === "number" && stream.size > 0 ? stream.size : null
+    });
+    if (!reply.ok) await notify("Sluice could not take that video", reply.detail || "Is the app installed?");
+    return reply;
+  }
+
   const message = {
     v: 1,
     action: "media",
     url: stream.url,
-    referrer: pageUrl || "",
+    referrer,
     userAgent: navigator.userAgent,
     cookies: await cookieHeaderFor(stream.url),
-    title: title || "",
+    title: name,
     streamKind: stream.kind || "",
     sizeHint: stream.size || null
   };
@@ -180,9 +213,9 @@ async function handOverStream({ stream, title, pageUrl }) {
   return reply;
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg && msg.type === "sluice-download-stream") {
-    handOverStream(msg).then(respond);
+    handOverStream(msg, sender).then(respond);
     return true;
   }
   if (msg && msg.type === "ping") {

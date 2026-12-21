@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sluice Integration",
-  "version": "0.1.0",
-  "description": "Hands downloads to the Sluice download manager, and shows a download button over videos it detects.",
+  "version": "0.2.0",
+  "description": "Hands downloads to the Sluice download manager, and puts a \"Download this video\" button over videos on any site.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -38,10 +38,12 @@
         "https://*/*"
       ],
       "js": [
-        "panel.js"
+        "overlay-core.js",
+        "overlay.js"
       ],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true,
+      "match_about_blank": true
     }
   ],
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0OV4vdJz6HxH3CvhdUIgIawJDTapnf8D/algSD5Zd9Sg+ijjlELRIJ1+upcYWdIWU4bupF003AJioQ1B1DZZuiHDw9YX3Z1TvMqSYJAWBEkg4rXv5tCNmBnwUZBZ28UaUVA47jDDyNd6M7JX4876IEDGD4Rgn1dO+Gy87vtCu0/wix1IjE1aXQdySFhLgZSkwrdjdOUaLFzechPv3hk8Lq81zL5y076djxxL/MRSVgXvJr3YKZuE2yG2hmrrPshIcbsmnsxj8XjYdHS8D53ryNWFJZHBZ0zHn1EeWxSTAzPiLxHajYiwQDSNW8Juliz/xLiFp24qfIDR1H7G/eIAIQIDAQAB"

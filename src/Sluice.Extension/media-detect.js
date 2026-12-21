@@ -2,28 +2,15 @@
  * Stream detection.
  *
  * Watches network requests for HLS and DASH manifests and progressive media files, and
- * remembers what each tab has offered. The extension does NOT parse manifests: it forwards
- * the URL and the app does the parsing, so there is one tested implementation and the DRM
+ * remembers what each tab, and each frame in it, has offered. The extension does NOT parse
+ * manifests: it forwards the URL and the app does the parsing, so there is one tested implementation and the DRM
  * check cannot be sidestepped by editing page script.
  */
 
-const MANIFEST_PATTERN = /\.(m3u8|mpd)(\?|$)/i;
-const MEDIA_PATTERN = /\.(mp4|webm|m4v|mov|mkv|flv|m4a|mp3)(\?|$)/i;
+import "./overlay-core.js";
 
-// Segment URLs are noise: the manifest is what we want, not its thousand pieces.
-const SEGMENT_PATTERN = /\.(ts|m4s|aac)(\?|$)/i;
-
-const MAX_PER_TAB = 25;
-
-function kindOf(url, mimeType) {
-  const type = (mimeType || "").toLowerCase();
-  if (type.includes("mpegurl") || /\.m3u8(\?|$)/i.test(url)) return "hls";
-  if (type.includes("dash+xml") || /\.mpd(\?|$)/i.test(url)) return "dash";
-  if (MEDIA_PATTERN.test(url) || type.startsWith("video/") || type.startsWith("audio/")) {
-    return "file";
-  }
-  return null;
-}
+const core = globalThis.SluiceCore;
+const MAX_PER_TAB = 40;
 
 async function readTab(tabId) {
   const key = `streams_${tabId}`;
@@ -35,13 +22,34 @@ async function writeTab(tabId, streams) {
   await chrome.storage.session.set({ [`streams_${tabId}`]: streams.slice(-MAX_PER_TAB) });
 }
 
-async function remember(tabId, entry) {
-  if (tabId < 0) return;
+// Responses arrive in bursts. Each tab's list is read, changed and written back in turn,
+// so two answers landing together cannot overwrite each other's entry.
+const queues = new Map();
+
+function remember(tabId, entry) {
+  if (tabId < 0) return Promise.resolve();
+  const previous = queues.get(tabId) || Promise.resolve();
+  const next = previous.then(() => rememberNow(tabId, entry)).catch(() => {});
+  queues.set(tabId, next);
+  next.then(() => {
+    if (queues.get(tabId) === next) queues.delete(tabId);
+  });
+  return next;
+}
+
+async function rememberNow(tabId, entry) {
   const streams = await readTab(tabId);
 
-  // A manifest supersedes progressive files from the same page: if a site offers both,
-  // the manifest is the one with the quality choices.
-  if (streams.some((s) => s.url === entry.url)) return;
+  // The same file is fetched again on every seek; one entry is enough. A later answer
+  // may carry the size an earlier one lacked.
+  const existing = streams.find((s) => s.url === entry.url);
+  if (existing) {
+    if (!existing.size && entry.size) {
+      existing.size = entry.size;
+      await writeTab(tabId, streams);
+    }
+    return;
+  }
 
   streams.push(entry);
   await writeTab(tabId, streams);
@@ -69,29 +77,16 @@ function notifyPanel(tabId, streams) {
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
-    if (SEGMENT_PATTERN.test(details.url)) return;
-
-    const header = (details.responseHeaders || []).find(
-      (h) => h.name.toLowerCase() === "content-type"
-    );
-    const mimeType = header ? header.value : "";
-    const kind = kindOf(details.url, mimeType);
-    if (!kind) return;
-
-    const lengthHeader = (details.responseHeaders || []).find(
-      (h) => h.name.toLowerCase() === "content-length"
-    );
-    const size = lengthHeader ? Number(lengthHeader.value) : 0;
-
-    // Tiny "files" are almost always thumbnails or ad bumpers, not the feature.
-    if (kind === "file" && size > 0 && size < 200 * 1024) return;
-
-    remember(details.tabId, {
+    const found = core.streamFromResponse({
       url: details.url,
-      kind,
-      size: size || null,
-      at: Date.now()
+      headers: details.responseHeaders,
+      statusCode: details.statusCode
     });
+    if (!found) return;
+
+    // frameId lets the button over a video inside an iframe offer that frame's stream
+    // rather than whatever else the page happened to load.
+    remember(details.tabId, { ...found, frameId: details.frameId ?? 0, at: Date.now() });
   },
   { urls: ["<all_urls>"] },
   ["responseHeaders"]
@@ -116,7 +111,8 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       respond({ streams: [] });
       return false;
     }
-    readTab(tabId).then((streams) => respond({ streams }));
+    // frameId tells the asking frame which entries are its own.
+    readTab(tabId).then((streams) => respond({ streams, frameId: sender.frameId ?? 0 }));
     return true;
   }
   return false;
