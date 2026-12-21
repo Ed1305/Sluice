@@ -110,8 +110,20 @@ public partial class MediaDownloadWindow : Window
         if (_manifest is null || QualityList.SelectedItem is not QualityRow row) return;
 
         var choice = Media.StreamSelector.Pair(_manifest, row.Variant);
-        if (choice.NeedsMux && Media.Ffmpeg.Locate() is null && !await EnsureFfmpegAsync())
-            return;
+        if (Media.Ffmpeg.Locate() is null)
+        {
+            if (choice.NeedsMux)
+            {
+                // Separate picture and sound cannot be joined without it.
+                if (!await EnsureFfmpegAsync(needed: true)) return;
+            }
+            else if (_manifest.Kind != Media.ManifestKind.ProgressiveFile)
+            {
+                // A streamed video can be saved without ffmpeg, but only as a .ts file, which
+                // some Windows players open as sound with no picture. Offer it; go on either way.
+                await EnsureFfmpegAsync(needed: false);
+            }
+        }
 
         var folder = FolderBox.Text.Trim();
         if (folder.Length == 0) folder = App.Config.DefaultSaveFolder;
@@ -129,11 +141,16 @@ public partial class MediaDownloadWindow : Window
     /// ffmpeg is never fetched silently: joining streams needs it, so the user is asked
     /// before anything is downloaded on their behalf.
     /// </summary>
-    private async Task<bool> EnsureFfmpegAsync()
+    private async Task<bool> EnsureFfmpegAsync(bool needed)
     {
+        var why = needed
+            ? "This video stores its picture and sound separately, so they have to be joined " +
+              "with ffmpeg"
+            : "Sluice uses ffmpeg to turn a streamed video into an MP4 that plays everywhere. " +
+              "Without it the video is saved as a .ts file, which some Windows players open " +
+              "with sound but no picture (VLC plays it fine). ffmpeg is";
         var answer = MessageBox.Show(
-            "This video stores its picture and sound separately, so they have to be joined " +
-            "with ffmpeg — about 80 MB, downloaded once into Sluice's own folder.\n\n" +
+            why + " — about 80 MB, downloaded once into Sluice's own folder.\n\n" +
             "Download it now?",
             Branding.Name, MessageBoxButton.YesNo, MessageBoxImage.Question);
 

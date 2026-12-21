@@ -126,6 +126,16 @@ public sealed class MediaDownloadService
                         "This video keeps its picture and sound in separate streams, so ffmpeg " +
                         "is needed to join them. Install ffmpeg, or let Sluice fetch it.");
 
+                // Joined HLS segments are an MPEG-TS file. Named .mp4, many players open it
+                // with the wrong reader and play the sound with no picture, so keep its real
+                // extension until ffmpeg can turn it into an MP4.
+                if (IsTransportStream(videoTemp) &&
+                    !string.Equals(request.Container, "ts", StringComparison.OrdinalIgnoreCase))
+                {
+                    finalName = Sluice.Engine.FileNames.EnsureUnique(request.SaveFolder, $"{stem}.ts");
+                    finalPath = Path.Combine(request.SaveFolder, finalName);
+                }
+
                 File.Move(videoTemp, finalPath, overwrite: true);
                 videoTemp = null;
                 return new MediaDownloadResult
@@ -136,6 +146,13 @@ public sealed class MediaDownloadService
             }
 
             await Ffmpeg.MuxAsync(ffmpeg, videoTemp, audioTemp, finalPath, ct).ConfigureAwait(false);
+
+            // Say so, rather than finish quietly with a file that plays sound and no picture.
+            var kinds = await Ffmpeg.StreamKindsAsync(ffmpeg, finalPath, ct).ConfigureAwait(false);
+            if (kinds.Count > 0 && !kinds.Contains("video"))
+                throw new InvalidDataException(
+                    $"The download finished but has sound only: Sluice couldn't find a picture " +
+                    $"track in this stream. The sound was saved as {finalName}.");
 
             return new MediaDownloadResult
             {
@@ -157,6 +174,21 @@ public sealed class MediaDownloadService
             {
                 try { if (temp is not null && File.Exists(temp)) File.Delete(temp); } catch { }
             }
+        }
+    }
+
+    private static bool IsTransportStream(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            var head = new byte[188 * 2 + 1];
+            int read = file.Read(head, 0, head.Length);
+            return read > 188 && head[0] == 0x47 && head[188] == 0x47;
+        }
+        catch
+        {
+            return false;
         }
     }
 }
