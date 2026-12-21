@@ -10,5 +10,9 @@ export const DEFAULTS = {
     "jpg", "jpeg", "png", "gif", "webp", "svg", "tiff",
     "apk", "deb", "rpm", "bin", "img"
   ],
-  blockedHosts: []
+  blockedHosts: [],
+  // The floating "Download this video" button. overlay.js keeps its own copy of these two
+  // defaults because a content script cannot import a module.
+  overlayEnabled: true,
+  overlayHiddenHosts: []
 };

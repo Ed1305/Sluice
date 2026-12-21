@@ -10,7 +10,11 @@ async function load() {
   $("extensions").value = (config.extensions || []).join(", ");
   $("minSize").value = Math.round((config.minSizeBytes || 0) / 1024);
   $("blocked").value = (config.blockedHosts || []).join("\n");
+  $("overlayEnabled").checked = config.overlayEnabled !== false;
+  $("overlayHidden").value = (config.overlayHiddenHosts || []).join("\n");
 }
+
+const lines = (text) => text.split(/\n+/).map((s) => s.trim()).filter(Boolean);
 
 function parseList(text) {
   return text
@@ -24,7 +28,9 @@ $("save").addEventListener("click", async () => {
     enabled: $("enabled").checked,
     extensions: parseList($("extensions").value),
     minSizeBytes: Math.max(0, Number($("minSize").value) || 0) * 1024,
-    blockedHosts: $("blocked").value.split(/\n+/).map((s) => s.trim()).filter(Boolean)
+    blockedHosts: lines($("blocked").value),
+    overlayEnabled: $("overlayEnabled").checked,
+    overlayHiddenHosts: lines($("overlayHidden").value)
   });
   const saved = $("saved");
   saved.classList.add("show");

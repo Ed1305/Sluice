@@ -9,6 +9,12 @@
     .row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
     a { color: var(--accent); }
     #status { font-size: 12px; opacity: .75; margin-top: 10px; }
+    h2 { font-size: 12px; margin: 14px 0 6px; opacity: .8; font-weight: 600; }
+    #videos { list-style: none; margin: 0; padding: 0; }
+    #videos li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid #8883; }
+    #videos .what { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #videos button { font: inherit; font-size: 12px; padding: 3px 9px; border: 0; border-radius: 4px; background: var(--accent); color: #fff; cursor: pointer; }
+    #none { font-size: 12px; opacity: .65; }
   </style>
 </head>
 <body>
@@ -17,8 +23,12 @@
     <input type="checkbox" id="enabled" />
     <label for="enabled">Take over downloads</label>
   </div>
+  <h2>Videos on this page</h2>
+  <ul id="videos"></ul>
+  <div id="none">None found yet. Play the video for a few seconds, then open this again.</div>
   <div id="status">Checking the app…</div>
   <div class="row"><a href="#" id="options">Settings</a></div>
+  <script src="overlay-core.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
