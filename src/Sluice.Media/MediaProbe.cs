@@ -6,13 +6,21 @@ public sealed class MediaProbe
     private const int MaxManifestBytes = 8 * 1024 * 1024;
 
     private readonly HttpClient _http;
-    public MediaProbe(HttpClient http) => _http = http;
+    private readonly RequestContext? _context;
+
+    /// <param name="context">The browser's headers, sent with every request this probe makes.</param>
+    public MediaProbe(HttpClient http, RequestContext? context = null)
+    {
+        _http = http;
+        _context = context;
+    }
 
     public async Task<MediaManifest> ProbeAsync(
         string url, string? referrer = null, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (referrer is { Length: > 0 }) request.Headers.TryAddWithoutValidation("Referer", referrer);
+        if (_context is not null) _context.Apply(request);
+        else if (referrer is { Length: > 0 }) request.Headers.TryAddWithoutValidation("Referer", referrer);
 
         using var response = await _http
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
@@ -66,7 +74,14 @@ public sealed class MediaProbe
             return new[] { new MediaSegment { Url = variant.Url } };
 
         // HLS: the variant URL is a media playlist that has to be fetched.
-        var text = await _http.GetStringAsync(variant.Url, ct).ConfigureAwait(false);
+        string text;
+        using (var request = new HttpRequestMessage(HttpMethod.Get, variant.Url))
+        {
+            _context?.Apply(request);
+            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
         var media = HlsParser.Parse(text, variant.Url);
 
         if (media.IsMultiVariant)

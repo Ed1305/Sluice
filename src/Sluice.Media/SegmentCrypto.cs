@@ -16,7 +16,13 @@ public sealed class SegmentCrypto
     private readonly Dictionary<string, byte[]> _keyCache = new();
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public SegmentCrypto(HttpClient http) => _http = http;
+    private readonly RequestContext? _context;
+
+    public SegmentCrypto(HttpClient http, RequestContext? context = null)
+    {
+        _http = http;
+        _context = context;
+    }
 
     public async Task<byte[]> DecryptAsync(
         byte[] cipherText, EncryptionInfo encryption, long sequenceNumber, CancellationToken ct)
@@ -58,7 +64,18 @@ public sealed class SegmentCrypto
         {
             if (_keyCache.TryGetValue(uri, out var cached)) return cached;
 
-            var key = await _http.GetByteArrayAsync(uri, ct).ConfigureAwait(false);
+            byte[] key;
+            if (_context is null)
+            {
+                key = await _http.GetByteArrayAsync(uri, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                using var request = _context.NewRequest(uri);
+                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                key = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            }
             if (key.Length != 16)
                 throw new InvalidDataException($"AES-128 key was {key.Length} bytes, expected 16.");
 

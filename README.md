@@ -118,6 +118,12 @@ one into a config file. Putting the public key in `manifest.json` pins the ID pe
 (`tools/make-extension-key.py` generates it), so the native-messaging manifest can name it up
 front.
 
+For a video, those request headers are the ones the page's player actually sent for the
+stream (Referer, Origin, User-Agent, cookies, and any token header the player added), read
+with `webRequest`. Hosts that only serve their own player answer anything else with 403 or
+404. The app replays them on the playlist, every segment and the key, but sends cookies and
+`Authorization`/`X-` headers only to the manifest's own host, never to a CDN on another one.
+
 The extension only ever sends one kind of message: a URL plus request headers. No save path,
 no command, nothing else — the app decides where files land, from its own settings. That
 keeps the surface of a browser-spawnable process as small as it can be.

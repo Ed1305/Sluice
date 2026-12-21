@@ -45,7 +45,8 @@ public partial class DownloadFileInfoWindow : Window
             _message.UserAgent,
             _message.Cookies,
             folder,
-            startNow);
+            startNow,
+            _message.Headers);
 
         App.Main?.Show();
         Close();

@@ -30,10 +30,13 @@ public sealed class SegmentDownloader
     private readonly int _concurrency;
     private readonly int _window;
 
-    public SegmentDownloader(HttpClient http, int concurrency = 6)
+    private readonly RequestContext? _context;
+
+    public SegmentDownloader(HttpClient http, int concurrency = 6, RequestContext? context = null)
     {
         _http = http;
-        _crypto = new SegmentCrypto(http);
+        _context = context;
+        _crypto = new SegmentCrypto(http, context);
         _concurrency = Math.Max(1, concurrency);
         _window = Math.Max(_concurrency * 3, 12);
     }
@@ -212,6 +215,7 @@ public sealed class SegmentDownloader
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, segment.Url);
+                _context?.Apply(request);
                 if (segment.ByteRangeOffset is long offset && segment.ByteRangeLength is long length)
                     request.Headers.Range = new RangeHeaderValue(offset, offset + length - 1);
 

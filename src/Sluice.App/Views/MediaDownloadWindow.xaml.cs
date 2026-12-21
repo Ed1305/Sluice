@@ -28,11 +28,16 @@ public partial class MediaDownloadWindow : Window
         Closed += (_, _) => _cts.Cancel();
     }
 
+    private Media.RequestContext Context => Media.RequestContext.ForStream(
+        _message.Url, _message.Referrer, _message.UserAgent, _message.Cookies, _message.Headers);
+
     private async Task InspectAsync()
     {
         try
         {
-            _manifest = await App.Media.InspectAsync(_message.Url, _message.Referrer, _cts.Token);
+            // Read the manifest the way the page's player did, or hosts that check who is
+            // asking answer 403/404.
+            _manifest = await App.Media.InspectAsync(_message.Url, Context, _cts.Token);
 
             if (_manifest.IsLive)
             {
@@ -114,7 +119,7 @@ public partial class MediaDownloadWindow : Window
         App.Media.Start(
             _message.Url, row.Variant,
             string.IsNullOrWhiteSpace(_message.Title) ? null : _message.Title,
-            _message.Referrer, folder);
+            _message.Referrer, folder, context: Context);
 
         App.Main?.Show();
         Close();

@@ -121,6 +121,49 @@
     return { url: normaliseUrl(src), kind, size: null, direct: true };
   }
 
+  // Request headers worth replaying when Sluice fetches the stream itself. Hosts that only
+  // serve their own player check these; transport headers (Host, Range, Accept-Encoding...)
+  // are the app's own business and are left out.
+  const REPLAY_EXACT = new Set([
+    "referer", "origin", "user-agent", "accept", "accept-language", "authorization"
+  ]);
+  const REPLAY_PREFIX = ["x-", "sec-fetch-", "sec-ch-ua"];
+  const MAX_HEADER_VALUE = 8192;
+
+  /**
+   * Split the headers the browser sent into the ones to replay and the Cookie header.
+   * Takes webRequest's [{ name, value }] list.
+   */
+  function replayableHeaders(requestHeaders) {
+    const headers = {};
+    let cookie = "";
+    let count = 0;
+    for (const h of requestHeaders || []) {
+      const name = String(h && h.name || "");
+      const value = h && typeof h.value === "string" ? h.value : "";
+      const lower = name.toLowerCase();
+      if (!name || !value || /[\r\n\0]/.test(value) || value.length > MAX_HEADER_VALUE) continue;
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(name)) continue;
+      if (lower === "cookie") {
+        cookie = value;
+        continue;
+      }
+      if (!REPLAY_EXACT.has(lower) && !REPLAY_PREFIX.some((p) => lower.startsWith(p))) continue;
+      if (count >= 24) continue;
+      headers[name] = value;
+      count++;
+    }
+    return { headers, cookie };
+  }
+
+  /** Strip what a page's frames must never see (cookies, auth) before sharing an entry. */
+  function publicEntry(stream) {
+    if (!stream) return stream;
+    const { request, ...rest } = stream;
+    void request;
+    return rest;
+  }
+
   const KIND_RANK = { hls: 0, dash: 1, file: 2 };
 
   /**
@@ -214,7 +257,9 @@
     hostMatches,
     formatBytes,
     describe,
-    fileNameFor
+    fileNameFor,
+    replayableHeaders,
+    publicEntry
   };
 
   global.SluiceCore = api;

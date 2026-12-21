@@ -112,10 +112,25 @@ public sealed class DownloadManager : IDisposable
     }
 
     /// <summary>Create a record from a URL and begin, unless the caller wants it queued.</summary>
+    /// <summary>
+    /// Keep the browser headers worth replaying; drop transport and range headers the engine
+    /// sets itself (a copied Range would break segmented downloads).
+    /// </summary>
+    internal static Dictionary<string, string>? CopyableHeaders(IReadOnlyDictionary<string, string>? headers)
+    {
+        if (headers is null) return null;
+        var kept = headers
+            .Where(h => Media.RequestContext.IsCopyable(h.Key) ||
+                        h.Key.Equals("origin", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(h => h.Key, h => h.Value, StringComparer.OrdinalIgnoreCase);
+        return kept.Count > 0 ? kept : null;
+    }
+
     public DownloadRecord Add(
         string url, string? fileName = null, string? referrer = null,
         string? userAgent = null, string? cookies = null,
-        string? saveFolder = null, bool startNow = true)
+        string? saveFolder = null, bool startNow = true,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         string name = fileName is { Length: > 0 }
             ? Engine.FileNames.Sanitize(fileName)
@@ -134,6 +149,7 @@ public sealed class DownloadManager : IDisposable
             Referrer = referrer,
             UserAgent = userAgent ?? Settings.UserAgent,
             Cookies = cookies,
+            Headers = CopyableHeaders(headers),
             CategoryId = category?.Id,
             Status = DownloadStatus.Queued
         };
@@ -275,7 +291,8 @@ public sealed class DownloadManager : IDisposable
                 FileName = record.FileName,
                 Referrer = record.Referrer,
                 UserAgent = record.UserAgent,
-                Cookies = record.Cookies
+                Cookies = record.Cookies,
+                Headers = record.Headers
             }, progress, ct).ConfigureAwait(false);
 
             if (result.Success)

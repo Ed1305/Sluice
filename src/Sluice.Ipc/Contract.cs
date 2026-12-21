@@ -30,6 +30,16 @@ public sealed class AddDownloadMessage
     /// <summary>Set by the extension when it detected an HLS or DASH manifest.</summary>
     [JsonPropertyName("streamKind")] public string? StreamKind { get; set; }
 
+    /// <summary>
+    /// Request headers the page's player sent for this URL (Referer, Origin, Accept,
+    /// Authorization, X-...), so the app can ask for it the same way. Request headers only:
+    /// nothing here can name a path, a program or an action.
+    /// </summary>
+    [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; set; }
+
+    public const int MaxHeaders = 32;
+    public const int MaxHeaderValueLength = 8192;
+
     public bool IsMedia => string.Equals(Action, "media", StringComparison.Ordinal);
 
     public bool IsValid(out string reason)
@@ -51,7 +61,36 @@ public sealed class AddDownloadMessage
             reason = "only http and https are accepted";
             return false;
         }
+        if (Headers is { } headers)
+        {
+            if (headers.Count > MaxHeaders)
+            {
+                reason = "too many headers";
+                return false;
+            }
+            foreach (var (name, value) in headers)
+            {
+                if (!IsHeaderName(name) || value is null || value.Length > MaxHeaderValueLength ||
+                    value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+                {
+                    reason = "malformed header";
+                    return false;
+                }
+            }
+        }
         reason = "";
+        return true;
+    }
+
+    /// <summary>An HTTP token (RFC 9110), at most 64 characters.</summary>
+    internal static bool IsHeaderName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 64) return false;
+        foreach (char c in name)
+        {
+            bool ok = char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".IndexOf(c) >= 0;
+            if (!ok) return false;
+        }
         return true;
     }
 }

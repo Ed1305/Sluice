@@ -10,7 +10,7 @@
  * working after a while".
  */
 
-import "./media-detect.js";
+import { findStream } from "./media-detect.js";
 
 const HOST = "com.sluice.bridge";
 
@@ -164,10 +164,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
  *
  * A manifest (HLS/DASH) goes over as "media": the app reads it and offers the qualities it
  * carries, and refuses DRM-protected ones. A plain video file goes over as an ordinary "add",
- * which keeps the page's cookies and user agent on the request (the media path does not
- * send cookies yet) and gives the download the page's title as its name.
+ * named after the page's title. Both carry the headers and cookies the browser sent for that
+ * URL, so the app's requests look like the player's.
  */
-async function handOverStream({ stream, title, pageUrl }, sender) {
+async function handOverStream({ stream, title, pageUrl, tabId: msgTabId }, sender) {
   if (!stream || !/^https?:/i.test(stream.url || "")) {
     return { ok: false, detail: "That video has no web address Sluice can download." };
   }
@@ -176,7 +176,21 @@ async function handOverStream({ stream, title, pageUrl }, sender) {
   // like); the tab's title is what the user would call the video.
   const fromSubframe = sender && typeof sender.frameId === "number" && sender.frameId !== 0;
   const name = (fromSubframe && sender.tab?.title) || title || sender?.tab?.title || "";
-  const referrer = pageUrl || sender?.url || sender?.tab?.url || "";
+
+  // Ask the way the page's player asked: its Referer, Origin, User-Agent, cookies and any
+  // auth headers, as the browser sent them for this URL. Without them many hosts answer
+  // 403 or 404 to Sluice. The popup has no tab of its own, so it names the tab it shows.
+  const tabId = sender?.tab?.id ?? (typeof msgTabId === "number" ? msgTabId : undefined);
+  const seen = await findStream(tabId, stream.url);
+  const sentHeaders = seen?.request?.headers || {};
+  const sentHeader = (wanted) => {
+    const key = Object.keys(sentHeaders).find((k) => k.toLowerCase() === wanted);
+    return key ? sentHeaders[key] : "";
+  };
+  const referrer = sentHeader("referer") || pageUrl || sender?.url || sender?.tab?.url || "";
+  const userAgent = sentHeader("user-agent") || navigator.userAgent;
+  const cookies = seen?.request?.cookie || (await cookieHeaderFor(stream.url));
+  const headers = Object.keys(sentHeaders).length ? sentHeaders : undefined;
 
   if (stream.kind === "file") {
     const reply = await sendToHost({
@@ -184,8 +198,9 @@ async function handOverStream({ stream, title, pageUrl }, sender) {
       action: "add",
       url: stream.url,
       referrer,
-      userAgent: navigator.userAgent,
-      cookies: await cookieHeaderFor(stream.url),
+      userAgent,
+      cookies,
+      headers,
       fileName: globalThis.SluiceCore.fileNameFor(name, stream.url),
       title: name,
       sizeHint: typeof stream.size === "number" && stream.size > 0 ? stream.size : null
@@ -199,8 +214,9 @@ async function handOverStream({ stream, title, pageUrl }, sender) {
     action: "media",
     url: stream.url,
     referrer,
-    userAgent: navigator.userAgent,
-    cookies: await cookieHeaderFor(stream.url),
+    userAgent,
+    cookies,
+    headers,
     title: name,
     streamKind: stream.kind || "",
     sizeHint: stream.size || null

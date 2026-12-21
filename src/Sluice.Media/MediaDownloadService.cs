@@ -12,6 +12,12 @@ public sealed class MediaDownloadRequest
 
     /// <summary>Container for the finished file.</summary>
     public string Container { get; init; } = "mp4";
+
+    /// <summary>
+    /// The browser's headers and cookies for this stream. When null, only
+    /// <see cref="Referrer"/> is sent.
+    /// </summary>
+    public RequestContext? Context { get; init; }
 }
 
 public sealed class MediaDownloadResult
@@ -45,6 +51,11 @@ public sealed class MediaDownloadService
         string url, string? referrer = null, CancellationToken ct = default)
         => _probe.ProbeAsync(url, referrer, ct);
 
+    /// <summary>Read a manifest the way the page's player did: same headers, same cookies.</summary>
+    public Task<MediaManifest> InspectAsync(
+        string url, RequestContext context, CancellationToken ct = default)
+        => new MediaProbe(_http, context).ProbeAsync(url, null, ct);
+
     public async Task<MediaDownloadResult> DownloadAsync(
         MediaDownloadRequest request,
         IProgress<SegmentProgress>? progress = null,
@@ -55,7 +66,11 @@ public sealed class MediaDownloadService
         {
             Directory.CreateDirectory(request.SaveFolder);
 
-            var manifest = await _probe
+            var context = request.Context ??
+                (request.Referrer is { Length: > 0 } r ? new RequestContext { Referrer = r } : null);
+            var probe = context is null ? _probe : new MediaProbe(_http, context);
+
+            var manifest = await probe
                 .ProbeAsync(request.Url, request.Referrer, ct).ConfigureAwait(false);
 
             if (manifest.IsLive)
@@ -79,10 +94,10 @@ public sealed class MediaDownloadService
                 request.SaveFolder, $"{stem}.{request.Container}");
             string finalPath = Path.Combine(request.SaveFolder, finalName);
 
-            var downloader = new SegmentDownloader(_http, _concurrency);
+            var downloader = new SegmentDownloader(_http, _concurrency, context);
 
             // Video track
-            var videoSegments = await _probe
+            var videoSegments = await probe
                 .SegmentsForAsync(manifest, choice.Video, ct).ConfigureAwait(false);
             videoTemp = finalPath + ".video.tmp";
             long bytes = await downloader
@@ -92,7 +107,7 @@ public sealed class MediaDownloadService
             if (choice.Audio is { } audio)
             {
                 progress?.Report(new SegmentProgress { Stage = "audio" });
-                var audioSegments = await _probe
+                var audioSegments = await probe
                     .SegmentsForAsync(manifest, audio, ct).ConfigureAwait(false);
                 audioTemp = finalPath + ".audio.tmp";
                 bytes += await downloader

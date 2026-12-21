@@ -92,7 +92,7 @@ public partial class App : System.Windows.Application
             {
                 Manager.Add(
                     message.Url, message.FileName, message.Referrer,
-                    message.UserAgent, message.Cookies);
+                    message.UserAgent, message.Cookies, headers: message.Headers);
             }
 
             Main?.FlashTaskbar();
