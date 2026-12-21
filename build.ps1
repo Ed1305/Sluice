@@ -73,6 +73,28 @@ function Invoke-Sign {
     }
     Write-Host "      signed $($Files.Count) file(s)" -ForegroundColor DarkGray
 }
+function Stop-StagedSluice {
+    param([string]$Folder)
+
+    # A running copy of Sluice (or its browser bridge) started from the staging folder keeps
+    # its DLLs locked, and the clean step below then fails with "access denied". Only copies
+    # running from that folder are stopped; an installed Sluice elsewhere is left alone.
+    if (-not (Test-Path $Folder)) { return }
+    $prefix = (Resolve-Path $Folder).Path.TrimEnd('\') + '\'
+
+    $running = @(Get-Process -Name 'Sluice.App', 'Sluice.Bridge' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) })
+
+    foreach ($proc in $running) {
+        Write-Host "      closing $($proc.ProcessName) (pid $($proc.Id)) so its files can be replaced" `
+            -ForegroundColor DarkGray
+        # Sluice closes to the tray rather than exiting, so a polite close would not free the
+        # files. Interrupted downloads come back as Paused on the next start.
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        try { $proc.WaitForExit(5000) | Out-Null } catch { }
+    }
+}
+
 $dist = Join-Path $root 'dist'
 $payload = Join-Path $dist 'app'
 
@@ -88,7 +110,16 @@ else {
 }
 
 Write-Host "`n[2/4] Cleaning $payload" -ForegroundColor Cyan
-if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
+Stop-StagedSluice -Folder $payload
+if (Test-Path $payload) {
+    try {
+        Remove-Item $payload -Recurse -Force -ErrorAction Stop
+    }
+    catch {
+        throw ("Could not clear $payload because a file in it is still in use ($($_.Exception.Message)) " +
+            "Close anything running from that folder, such as Sluice or a window open there, and run the script again.")
+    }
+}
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
 
 $selfContained = -not $FrameworkDependent
