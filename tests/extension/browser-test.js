@@ -7,7 +7,8 @@
  *
  *   1. a plain <video src="file.webm">                     -> "add" with the file URL
  *   2. a MediaSource player that loaded an HLS manifest      -> "media" with that manifest
- *   3. the same inside a cross-origin iframe                 -> "media" with the iframe's own manifest
+ *   3. a cross-origin iframe player with separate picture and sound playlists
+ *                                                            -> "media" with the picture playlist, sound as companion
  *   4. a video added late, inside a closed shadow root       -> "add" with its URL
  *   5. a DRM (EME) player                                    -> "Protected video", nothing sent
  *
@@ -91,9 +92,14 @@ function routes(otherOrigin) {
           })().catch(e => { window.drmError = String(e); });
         </script></section>`, "Sunday Service: Psalm 116"),
     "/embed.html": page(`<video id="inner" width="640" height="360" muted></video>
-        <script>${mseScript("/embed/master.m3u8")}</script>`, "Embedded player"),
+        <script>
+          // Like Garden's site: picture and sound playlists, no master.
+          fetch("/embed/v1/playlist.m3u8").then(() => fetch("/embed/a0/playlist.m3u8"));
+          document.getElementById("inner").src = URL.createObjectURL(new MediaSource());
+        </script>`, "Embedded player"),
     "/hls/master.m3u8": playlist("hls"),
-    "/embed/master.m3u8": playlist("embed")
+    "/embed/v1/playlist.m3u8": "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.ts\n#EXT-X-ENDLIST\n",
+    "/embed/a0/playlist.m3u8": "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.ts\n#EXT-X-ENDLIST\n"
   };
 }
 
@@ -284,7 +290,8 @@ async function waitFor(fn, what, ms = 8000) {
       await hoverAndClick(box, "3-iframe-player");
       const msg = await waitFor(() => messages()[before], "a message to Sluice");
       assert.equal(msg.action, "media");
-      assert.equal(msg.url, `http://localhost:${B}/embed/master.m3u8`);
+      assert.equal(msg.url, `http://localhost:${B}/embed/v1/playlist.m3u8`, "the picture playlist leads");
+      assert.deepEqual(msg.companions, [`http://localhost:${B}/embed/a0/playlist.m3u8`], "the sound playlist rides along");
       assert.equal(msg.title, "Sunday Service: Psalm 116", "should use the tab's title, not the iframe's");
       assert.equal(msg.referrer, `http://localhost:${B}/embed.html`);
     });

@@ -64,6 +64,20 @@
       <TextBlock Style="{StaticResource Caption}" Text="{Binding StatusText}" />
     </StackPanel>
 
+    <!-- Why it failed. A bare "Error" with 0 B left no way to tell what went wrong. -->
+    <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Margin="0,-6,0,16">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasError}" Value="True">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button Style="{StaticResource ToolButton}" Content="Open folder" Click="OnOpenFolder" />
       <Button Style="{StaticResource ToolButton}" Content="Pause"

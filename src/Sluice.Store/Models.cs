@@ -36,6 +36,9 @@ public sealed class DownloadRecord
     /// <summary>The chosen rendition, e.g. "1080p". Display only.</summary>
     public string? MediaQuality { get; set; }
 
+    /// <summary>Other playlists the player loaded, so a resume can find picture and sound again.</summary>
+    public List<string>? MediaCompanions { get; set; }
+
     /// <summary>Page the stream was found on, used as the Referer and for the title.</summary>
     public string? PageUrl { get; set; }
 

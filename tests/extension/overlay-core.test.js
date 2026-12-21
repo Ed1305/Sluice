@@ -76,7 +76,7 @@ test("a native HLS source is sent as a stream", () => {
   assert.equal(only.kind, "hls");
 });
 
-test("a blob: player offers this frame's manifests first, newest first", () => {
+test("a blob: player offers this frame's manifests first, newest first, HLS as one choice", () => {
   const frame = [
     { url: "https://cdn.example/a.mp4", kind: "file", at: 30, frameId: 4 },
     { url: "https://cdn.example/old.m3u8", kind: "hls", at: 10, frameId: 4 },
@@ -87,10 +87,10 @@ test("a blob: player offers this frame's manifests first, newest first", () => {
   const list = core.candidatesFor({ src: "blob:https://site.example/9f0c", frameStreams: frame, tabStreams: [] });
   assert.deepEqual(list.map((s) => s.url), [
     "https://cdn.example/new.m3u8",
-    "https://cdn.example/old.m3u8",
     "https://cdn.example/x.mpd",
     "https://cdn.example/a.mp4"
   ]);
+  assert.deepEqual(list[0].companions, ["https://cdn.example/old.m3u8"], "the older playlist rides along");
 });
 
 test("a frame that saw nothing falls back to the whole tab", () => {
@@ -163,4 +163,34 @@ test("entries shared with page frames carry no request headers or cookies", () =
   assert.equal(shared.request, undefined);
   assert.equal(shared.url, entry.url);
   assert.ok(entry.request, "the stored entry keeps them");
+});
+
+test("a picture playlist and a sound playlist become one choice that leads with the picture", () => {
+  const frame = [
+    { url: "https://cdn.example/hls/x/1/v1/playlist.m3u8", kind: "hls", at: 10, frameId: 3 },
+    { url: "https://cdn.example/hls/x/1/a0/playlist.m3u8", kind: "hls", at: 11, frameId: 3 }
+  ];
+  const list = core.candidatesFor({ src: "blob:https://player.example/1", frameStreams: frame, tabStreams: frame });
+  assert.equal(list.length, 1, "one choice, not a sound-only trap");
+  assert.equal(list[0].url, "https://cdn.example/hls/x/1/v1/playlist.m3u8");
+  assert.deepEqual(list[0].companions, ["https://cdn.example/hls/x/1/a0/playlist.m3u8"]);
+});
+
+test("a master playlist leads its group", () => {
+  const frame = [
+    { url: "https://cdn.example/v/master.m3u8", kind: "hls", at: 1 },
+    { url: "https://cdn.example/v/720/index.m3u8", kind: "hls", at: 5 }
+  ];
+  const [only] = core.candidatesFor({ src: "blob:x", frameStreams: frame, tabStreams: frame });
+  assert.equal(only.url, "https://cdn.example/v/master.m3u8");
+});
+
+test("playlists from different frames stay separate in the tab-wide list", () => {
+  const tab = [
+    { url: "https://a.example/1.m3u8", kind: "hls", at: 1, frameId: 0 },
+    { url: "https://b.example/2.m3u8", kind: "hls", at: 2, frameId: 7 }
+  ];
+  const list = core.candidatesFor({ src: "", frameStreams: [], tabStreams: tab });
+  assert.equal(list.length, 2);
+  assert.equal(list[0].companions, undefined);
 });

@@ -207,6 +207,10 @@ public sealed class SegmentDownloader
         }
     }
 
+    /// <summary>One segment, fetched, decrypted and cleaned as the download would.</summary>
+    public Task<byte[]> FetchSegmentAsync(MediaSegment segment, CancellationToken ct = default)
+        => FetchAsync(segment, ct);
+
     private async Task<byte[]> FetchAsync(MediaSegment segment, CancellationToken ct)
     {
         const int maxAttempts = 4;

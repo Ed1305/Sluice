@@ -35,12 +35,16 @@ public sealed class MediaCoordinator
         return service.InspectAsync(url, referrer, ct);
     }
 
-    /// <summary>Read the manifest with the browser's headers and cookies.</summary>
+    /// <summary>
+    /// Read the stream with the browser's headers and cookies, together with the other
+    /// playlists its player loaded, so picture and sound are both found.
+    /// </summary>
     public Task<Media.MediaManifest> InspectAsync(
-        string url, Media.RequestContext context, CancellationToken ct = default)
+        string url, Media.RequestContext context, IReadOnlyList<string>? companions,
+        CancellationToken ct = default)
     {
         var service = new Media.MediaDownloadService(_http);
-        return service.InspectAsync(url, context, ct);
+        return service.InspectAsync(url, context, companions, ct);
     }
 
     /// <summary>The browser's side of the request, as saved on the row, so a resume asks the same way.</summary>
@@ -55,7 +59,8 @@ public sealed class MediaCoordinator
         string? referrer,
         string? saveFolder,
         string container = "mp4",
-        Media.RequestContext? context = null)
+        Media.RequestContext? context = null,
+        IReadOnlyList<string>? companions = null)
     {
         string name = Sluice.Engine.FileNames.Sanitize(
             string.IsNullOrWhiteSpace(title) ? Sluice.Engine.FileNames.FromUrl(url) : title!);
@@ -76,6 +81,7 @@ public sealed class MediaCoordinator
             UserAgent = context?.UserAgent,
             Cookies = context?.Cookies,
             Headers = HeadersFor(context),
+            MediaCompanions = companions is { Count: > 0 } ? companions.ToList() : null,
             IsMedia = true,
             MediaQuality = quality?.QualityLabel,
             Status = DownloadStatus.Connecting,
@@ -163,7 +169,8 @@ public sealed class MediaCoordinator
             // A resumed row only remembers its quality label; find that rendition again.
             if (quality is null && record.MediaQuality is { Length: > 0 } label)
             {
-                var manifest = await service.InspectAsync(record.Url, ContextFor(record), ct).ConfigureAwait(false);
+                var manifest = await service
+                    .InspectAsync(record.Url, ContextFor(record), record.MediaCompanions, ct).ConfigureAwait(false);
                 quality = manifest.Video.FirstOrDefault(v => v.QualityLabel == label);
             }
 
@@ -185,6 +192,7 @@ public sealed class MediaCoordinator
                 FileName = Path.GetFileNameWithoutExtension(record.FileName),
                 Referrer = record.PageUrl,
                 Context = ContextFor(record),
+                Companions = record.MediaCompanions,
                 Quality = quality,
                 Container = container
             }, progress, ct).ConfigureAwait(false);

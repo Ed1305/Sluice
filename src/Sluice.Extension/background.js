@@ -219,6 +219,11 @@ async function handOverStream({ stream, title, pageUrl, tabId: msgTabId }, sende
     headers,
     title: name,
     streamKind: stream.kind || "",
+    // The other playlists the same player loaded, so Sluice can find the picture when the
+    // one picked here turns out to carry only the sound.
+    companions: Array.isArray(stream.companions)
+      ? [...new Set(stream.companions.filter((u) => /^https?:\/\//i.test(u || "")))].slice(0, 16)
+      : undefined,
     sizeHint: stream.size || null
   };
 
