@@ -37,8 +37,9 @@ public sealed class SegmentMap
         };
         if (lengthKnown && totalLength > 0)
             map._segments.Add(new Segment(0, totalLength - 1));
-        else
+        else if (!lengthKnown)
             map._segments.Add(new Segment(0, long.MaxValue - 1));
+        // Known length of 0: nothing to fetch, so no segments, and IsComplete holds at once.
         return map;
     }
 
@@ -136,6 +137,13 @@ public sealed class SegmentMap
         {
             TotalLength = finalLength;
             LengthKnown = true;
+            if (finalLength <= 0)
+            {
+                // An empty body: a 1-byte segment here could never be satisfied and the
+                // workers would re-request it for ever. No segments means complete.
+                _segments.RemoveAll(s => s.End == long.MaxValue - 1);
+                return;
+            }
             foreach (var s in _segments)
                 if (s.End == long.MaxValue - 1)
                     s.End = Math.Max(finalLength - 1, s.Start);

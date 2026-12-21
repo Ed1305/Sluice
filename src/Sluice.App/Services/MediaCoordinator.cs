@@ -70,29 +70,74 @@ public sealed class MediaCoordinator
         _store.Flush();
         DownloadChanged?.Invoke(this, new DownloadChangedEventArgs { Record = record, IsNew = true });
 
-        var cts = new CancellationTokenSource();
-        _running[record.Id] = cts;
-        _ = Task.Run(() => RunAsync(record, quality, container, cts.Token));
+        Launch(record, quality, container);
         return record;
     }
 
-    private readonly Dictionary<string, CancellationTokenSource> _running = new();
+    /// <summary>Carry on a paused or failed video row, in the quality it was started at.</summary>
+    public void Resume(DownloadRecord record)
+    {
+        if (!record.IsMedia || record.Status == DownloadStatus.Complete || IsRunning(record.Id)) return;
+        string container = Path.GetExtension(record.FileName).TrimStart('.');
+        if (container.Length == 0) container = "mp4";
 
-    public bool IsRunning(string id) => _running.ContainsKey(id);
+        record.Status = DownloadStatus.Connecting;
+        record.ErrorMessage = null;
+        _store.Upsert(record);
+        DownloadChanged?.Invoke(this, new DownloadChangedEventArgs { Record = record });
+
+        Launch(record, quality: null, container);
+    }
+
+    private void Launch(DownloadRecord record, Media.MediaVariant? quality, string container)
+    {
+        lock (_sync)
+        {
+            if (_running.ContainsKey(record.Id)) return;
+            var cts = new CancellationTokenSource();
+            _running[record.Id] = cts;
+            _ = Task.Run(() => RunAsync(record, quality, container, cts));
+        }
+    }
+
+    private readonly Dictionary<string, CancellationTokenSource> _running = new();
+    private readonly object _sync = new();
+
+    public bool IsRunning(string id)
+    {
+        lock (_sync) return _running.ContainsKey(id);
+    }
+
+    public IReadOnlyList<string> RunningIds()
+    {
+        lock (_sync) return _running.Keys.ToList();
+    }
 
     public void Cancel(string id)
     {
-        if (!_running.TryGetValue(id, out var cts)) return;
-        _running.Remove(id);
+        CancellationTokenSource? cts;
+        lock (_sync)
+        {
+            if (!_running.TryGetValue(id, out cts)) return;
+            _running.Remove(id);
+        }
         try { cts.Cancel(); } catch { }
     }
 
     private async Task RunAsync(
-        DownloadRecord record, Media.MediaVariant? quality, string container, CancellationToken ct)
+        DownloadRecord record, Media.MediaVariant? quality, string container, CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         try
         {
             var service = new Media.MediaDownloadService(_http, _settings.MaxConnections);
+
+            // A resumed row only remembers its quality label; find that rendition again.
+            if (quality is null && record.MediaQuality is { Length: > 0 } label)
+            {
+                var manifest = await service.InspectAsync(record.Url, record.PageUrl, ct).ConfigureAwait(false);
+                quality = manifest.Video.FirstOrDefault(v => v.QualityLabel == label);
+            }
 
             var progress = new Progress<Media.SegmentProgress>(p =>
             {
@@ -141,7 +186,11 @@ public sealed class MediaCoordinator
         }
         finally
         {
-            _running.Remove(record.Id);
+            lock (_sync)
+            {
+                if (_running.TryGetValue(record.Id, out var current) && ReferenceEquals(current, cts))
+                    _running.Remove(record.Id);
+            }
             _store.Upsert(record);
             _store.Flush();
             DownloadChanged?.Invoke(this, new DownloadChangedEventArgs { Record = record });

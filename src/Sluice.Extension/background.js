@@ -14,19 +14,8 @@ import "./media-detect.js";
 
 const HOST = "com.sluice.bridge";
 
-const DEFAULTS = {
-  enabled: true,
-  minSizeBytes: 0,
-  extensions: [
-    "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "exe", "msi", "appx", "dmg",
-    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub",
-    "mp3", "flac", "wav", "aac", "m4a", "ogg", "opus",
-    "mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v",
-    "jpg", "jpeg", "png", "gif", "webp", "svg", "tiff",
-    "apk", "deb", "rpm", "bin", "img"
-  ],
-  blockedHosts: []
-};
+// Shared with the options page, so both agree on what "not set yet" means.
+import { DEFAULTS } from "./defaults.js";
 
 async function settings() {
   const stored = await chrome.storage.sync.get(DEFAULTS);
@@ -197,10 +186,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
     return true;
   }
   if (msg && msg.type === "ping") {
-    sendToHost({ v: 1, action: "add", url: "https://localhost/.sluice-ping" }).then((r) =>
-      // The bridge refuses this URL, but a *reply* of any kind proves the host is reachable.
-      respond({ reachable: r.detail !== undefined })
-    );
+    // The bridge answers "ping" itself and never relays it, so checking reachability
+    // cannot add a download or launch the app. sendToHost reports a missing host as
+    // ok: false, so only a real answer counts.
+    sendToHost({ v: 1, action: "ping" }).then((r) => respond({ reachable: r.ok === true }));
     return true;
   }
   if (msg && msg.type === "download") {

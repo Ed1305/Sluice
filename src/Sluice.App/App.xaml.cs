@@ -44,8 +44,8 @@ public partial class App : System.Windows.Application
 
         _store = new JsonDownloadStore();
         Config = new Settings(_store);
-        Manager = new DownloadManager(_store, Config);
         Media = new MediaCoordinator(_store, Config);
+        Manager = new DownloadManager(_store, Config, Media);
         Scheduler = new QueueScheduler(_store, Manager);
         Scheduler.CompletionActionPending += OnCompletionActionPending;
 

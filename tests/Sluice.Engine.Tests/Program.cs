@@ -30,6 +30,9 @@ public static class Program
         await RunAsync("honours Content-Disposition for the file name", ContentDisposition);
         await RunAsync("picks a free name when the target exists", UniqueName);
         await RunAsync("cleans up the sidecar on success", CleansUpSidecar);
+        await RunAsync("finishes an empty file of known length", EmptyKnownLength);
+        await RunAsync("finishes an empty file of unknown length", EmptyUnknownLength);
+        await RunAsync("retries a timed-out request instead of ending early", TimeoutIsRetried);
 
         Console.WriteLine();
         Console.WriteLine("resume");
@@ -223,6 +226,75 @@ public static class Program
         True(result.Success, $"download succeeded: {result.Error}");
         Equal(payload.LongLength, result.ReceivedBytes, "streamed the whole body");
         SameBytes(payload, result.FilePath!, "chunked file is correct");
+        Directory.Delete(dir, true);
+    }
+
+    /// <summary>Fails the test instead of hanging the suite when a download never ends.</summary>
+    private static async Task<DownloadResult> WithinAsync(Task<DownloadResult> work, int seconds = 15)
+    {
+        var done = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(seconds)));
+        if (done != work) throw new Exception($"download still running after {seconds}s");
+        return await work;
+    }
+
+    private static async Task EmptyKnownLength()
+    {
+        await using var server = new TestServer(Array.Empty<byte>()) { Mode = ServerMode.IgnoreRange };
+        var dir = FreshDir("empty");
+        using var engine = new DownloadEngine();
+        var result = await WithinAsync(engine.DownloadAsync(new DownloadRequest
+        {
+            Url = server.Url,
+            SaveFolder = dir
+        }));
+        True(result.Success, $"download succeeded: {result.Error}");
+        Equal(0L, new FileInfo(result.FilePath!).Length, "file is empty");
+        True(server.RequestCount <= 2, $"stopped asking ({server.RequestCount} requests)");
+        Directory.Delete(dir, true);
+    }
+
+    private static async Task EmptyUnknownLength()
+    {
+        await using var server = new TestServer(Array.Empty<byte>()) { Mode = ServerMode.NoContentLength };
+        var dir = FreshDir("empty-chunked");
+        using var engine = new DownloadEngine();
+        var result = await WithinAsync(engine.DownloadAsync(new DownloadRequest
+        {
+            Url = server.Url,
+            SaveFolder = dir
+        }));
+        True(result.Success, $"download succeeded: {result.Error}");
+        Equal(0L, new FileInfo(result.FilePath!).Length, "file is empty");
+        Directory.Delete(dir, true);
+    }
+
+    private static async Task TimeoutIsRetried()
+    {
+        // One connection: the first body drops partway, the retry's request then hangs past
+        // the timeout, and the one after that works. The timeout used to be taken for a
+        // pause, so the worker quit and the download ended there unfinished.
+        var payload = Payload(300 * 1024);
+        await using var server = new TestServer(payload)
+        {
+            Mode = ServerMode.FlakyAtFirst,
+            FlakyResponses = 1,
+            StallRequests = new() { 2 },
+            StallFor = TimeSpan.FromSeconds(3)
+        };
+        var dir = FreshDir("timeout");
+        using var engine = new DownloadEngine(new EngineOptions
+        {
+            MaxConnections = 1,
+            RequestTimeout = TimeSpan.FromMilliseconds(400),
+            RetryBaseDelay = TimeSpan.FromMilliseconds(50)
+        });
+        var result = await WithinAsync(engine.DownloadAsync(new DownloadRequest
+        {
+            Url = server.Url,
+            SaveFolder = dir
+        }));
+        True(result.Success, $"download succeeded: {result.Error}");
+        SameBytes(payload, result.FilePath!, "the whole file, not the part before the timeout");
         Directory.Delete(dir, true);
     }
 

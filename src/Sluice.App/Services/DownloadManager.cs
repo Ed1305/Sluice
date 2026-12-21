@@ -24,7 +24,11 @@ public sealed class DownloadManager : IDisposable
 {
     private readonly IDownloadStore _store;
     private readonly Dictionary<string, CancellationTokenSource> _running = new();
+    // The last run started for each id, so a quick Pause then Resume waits for the old
+    // engine to let go of the .part file before a new one opens it.
+    private readonly Dictionary<string, Task> _runs = new();
     private readonly SemaphoreSlim _slots;
+    private readonly MediaCoordinator? _media;
     private readonly object _sync = new();
 
     public Settings Settings { get; }
@@ -32,11 +36,32 @@ public sealed class DownloadManager : IDisposable
     public event EventHandler<DownloadProgressEventArgs>? ProgressChanged;
     public event EventHandler<DownloadChangedEventArgs>? DownloadChanged;
 
-    public DownloadManager(IDownloadStore store, Settings settings)
+    public DownloadManager(IDownloadStore store, Settings settings, MediaCoordinator? media = null)
     {
         _store = store;
         Settings = settings;
+        _media = media;
         _slots = new SemaphoreSlim(Math.Max(1, settings.MaxConcurrentDownloads));
+        RecoverInterrupted();
+    }
+
+    /// <summary>
+    /// Anything still marked as moving was cut off by a quit or a crash. Nothing is running
+    /// yet, so show it as Paused; otherwise it can never be resumed.
+    /// </summary>
+    private void RecoverInterrupted()
+    {
+        bool changed = false;
+        foreach (var r in _store.GetDownloads())
+        {
+            if (r.Status is DownloadStatus.Connecting or DownloadStatus.Downloading)
+            {
+                r.Status = DownloadStatus.Paused;
+                _store.Upsert(r);
+                changed = true;
+            }
+        }
+        if (changed) _store.Flush();
     }
 
     public IReadOnlyList<DownloadRecord> All() => _store.GetDownloads();
@@ -82,6 +107,7 @@ public sealed class DownloadManager : IDisposable
 
     public bool IsRunning(string id)
     {
+        if (_media?.IsRunning(id) == true) return true;
         lock (_sync) return _running.ContainsKey(id);
     }
 
@@ -125,17 +151,31 @@ public sealed class DownloadManager : IDisposable
         var record = _store.GetDownload(id);
         if (record is null || record.Status == DownloadStatus.Complete) return;
 
+        // Videos are segment lists, not one file: the plain engine would save the playlist.
+        if (record.IsMedia)
+        {
+            _media?.Resume(record);
+            return;
+        }
+
         lock (_sync)
         {
             if (_running.ContainsKey(id)) return;
             var cts = new CancellationTokenSource();
             _running[id] = cts;
-            _ = Task.Run(() => RunAsync(record, cts.Token));
+            _runs.TryGetValue(id, out var previous);
+            _runs[id] = Task.Run(() => RunAsync(record, cts, previous));
         }
     }
 
     public void Pause(string id)
     {
+        if (_media?.IsRunning(id) == true)
+        {
+            _media.Cancel(id);
+            return;
+        }
+
         CancellationTokenSource? cts;
         lock (_sync)
         {
@@ -159,7 +199,10 @@ public sealed class DownloadManager : IDisposable
 
     public IReadOnlyList<string> RunningIds()
     {
-        lock (_sync) return _running.Keys.ToList();
+        var ids = new List<string>();
+        lock (_sync) ids.AddRange(_running.Keys);
+        if (_media is not null) ids.AddRange(_media.RunningIds());
+        return ids;
     }
 
     public void Remove(string id, bool deleteFile)
@@ -176,9 +219,25 @@ public sealed class DownloadManager : IDisposable
         }
     }
 
-    private async Task RunAsync(DownloadRecord record, CancellationToken ct)
+    private async Task RunAsync(DownloadRecord record, CancellationTokenSource cts, Task? previous)
     {
-        await _slots.WaitAsync(ct).ConfigureAwait(false);
+        var ct = cts.Token;
+        if (previous is not null)
+        {
+            try { await previous.ConfigureAwait(false); } catch { /* it reported its own end */ }
+        }
+
+        try
+        {
+            await _slots.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Paused before it got a slot.
+            if (OwnsOrNobody(record.Id, cts)) { record.Status = DownloadStatus.Paused; SafePersist(record); }
+            return;
+        }
+
         try
         {
             record.Status = DownloadStatus.Connecting;
@@ -246,10 +305,30 @@ public sealed class DownloadManager : IDisposable
         }
         finally
         {
-            _slots.Release();
-            lock (_sync) _running.Remove(record.Id);
-            Persist(record);
+            // Only report this run's ending if a newer run has not already taken the record.
+            if (OwnsOrNobody(record.Id, cts)) SafePersist(record);
+            try { _slots.Release(); } catch (ObjectDisposedException) { }
         }
+    }
+
+    /// <summary>
+    /// True when this run still owns the id (and releases it), or when nothing does (it was
+    /// paused). False when a newer run has started, which must not be disturbed.
+    /// </summary>
+    private bool OwnsOrNobody(string id, CancellationTokenSource cts)
+    {
+        lock (_sync)
+        {
+            if (!_running.TryGetValue(id, out var current)) return true;
+            if (!ReferenceEquals(current, cts)) return false;
+            _running.Remove(id);
+            return true;
+        }
+    }
+
+    private void SafePersist(DownloadRecord record)
+    {
+        try { Persist(record); } catch (ObjectDisposedException) { /* shutting down */ }
     }
 
     private void Persist(DownloadRecord record)
@@ -260,7 +339,18 @@ public sealed class DownloadManager : IDisposable
 
     public void Dispose()
     {
+        // Mark every live transfer Paused in the catalog now, before the store's final
+        // flush, so the next launch can resume it. The runs finish winding down on their own.
+        var ids = RunningIds();
         PauseAll();
-        _slots.Dispose();
+        foreach (var id in ids)
+        {
+            if (_store.GetDownload(id) is { } r && r.Status != DownloadStatus.Complete)
+            {
+                r.Status = DownloadStatus.Paused;
+                _store.Upsert(r);
+            }
+        }
+        // _slots is not disposed: runs still unwinding release it after this returns.
     }
 }
