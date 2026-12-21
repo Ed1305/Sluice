@@ -1,0 +1,83 @@
+<Window x:Class="Sluice.App.Views.OptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Options" Height="480" Width="580"
+        Background="{DynamicResource BgWindow}"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+  <DockPanel Margin="16">
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Style="{StaticResource ToolButton}" Content="Cancel" Click="OnCancel" />
+      <Button Style="{StaticResource PrimaryButton}" Content="Save" IsDefault="True" Click="OnSave" />
+    </StackPanel>
+
+    <TabControl Background="Transparent" BorderBrush="{DynamicResource Border}">
+
+      <TabItem Header="General">
+        <StackPanel Margin="16">
+          <TextBlock Style="{StaticResource Caption}" Text="DEFAULT SAVE FOLDER" Margin="0,0,0,4" />
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="FolderBox" Grid.Column="0" />
+            <Button Grid.Column="1" Style="{StaticResource ToolButton}" Content="Browse…"
+                    Margin="6,0,0,0" Click="OnBrowse" />
+          </Grid>
+
+          <CheckBox x:Name="StartWithWindowsBox" Content="Start with Windows" />
+          <CheckBox x:Name="MinimiseToTrayBox" Content="Keep running in the tray when the window is closed" />
+          <CheckBox x:Name="DarkThemeBox" Content="Dark theme" />
+
+          <Separator Margin="0,16,0,12" Background="{DynamicResource Border}" />
+          <TextBlock Style="{StaticResource Caption}" Text="BROWSER INTEGRATION" Margin="0,0,0,6" />
+          <TextBlock x:Name="BrowserStatusText" Style="{StaticResource Caption}"
+                     TextWrapping="Wrap" Text="" Margin="0,0,0,8" />
+          <Button Style="{StaticResource ToolButton}" Content="Connect browsers…"
+                  HorizontalAlignment="Left" Click="OnConnectBrowsers" />
+        </StackPanel>
+      </TabItem>
+
+      <TabItem Header="Connection">
+        <StackPanel Margin="16">
+          <TextBlock Style="{StaticResource Caption}" Text="CONNECTIONS PER DOWNLOAD" Margin="0,0,0,4" />
+          <TextBox x:Name="MaxConnectionsBox" Width="80" HorizontalAlignment="Left" Margin="0,0,0,4" />
+          <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,16"
+                     Text="More is not always faster: many servers cap connections per client, and past 8 the overhead usually wins." />
+
+          <TextBlock Style="{StaticResource Caption}" Text="DOWNLOADS AT ONCE" Margin="0,0,0,4" />
+          <TextBox x:Name="MaxConcurrentBox" Width="80" HorizontalAlignment="Left" Margin="0,0,0,16" />
+
+          <TextBlock Style="{StaticResource Caption}" Text="SPEED LIMIT, KB/S (0 = UNLIMITED)" Margin="0,0,0,4" />
+          <TextBox x:Name="SpeedLimitBox" Width="120" HorizontalAlignment="Left" Margin="0,0,0,4" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Text="Applied across every connection together, not per connection." />
+        </StackPanel>
+      </TabItem>
+
+      <TabItem Header="Downloads">
+        <StackPanel Margin="16">
+          <CheckBox x:Name="ShowFileInfoBox"
+                    Content="Ask before starting a download sent from the browser" />
+          <CheckBox x:Name="ShowCompleteBox" Content="Show a dialog when a download finishes" />
+
+          <TextBlock Style="{StaticResource Caption}" Text="USER AGENT" Margin="0,16,0,4" />
+          <TextBox x:Name="UserAgentBox" Margin="0,0,0,4" />
+          <TextBlock Style="{StaticResource Caption}"
+                     Text="Some servers serve different files, or refuse, based on this." />
+        </StackPanel>
+      </TabItem>
+
+      <TabItem Header="About">
+        <StackPanel Margin="16">
+          <TextBlock x:Name="AboutText" Style="{StaticResource Heading}" Text="" />
+          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12"
+                     Text="A segmented download manager for Windows. Built from scratch — the engine, the segment map and the browser bridge are all original work." />
+          <TextBlock x:Name="CatalogPathText" Style="{StaticResource Caption}" TextWrapping="Wrap" Text="" />
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

@@ -1,0 +1,21 @@
+<!--
+  Design tokens. Colour *roles*, not colour names, so the dark and light dictionaries can
+  swap values without a single control needing to change. Sizes live here as named
+  thicknesses and radii; font sizes are applied in the control styles.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <FontFamily x:Key="FontUI">Segoe UI</FontFamily>
+  <FontFamily x:Key="FontMono">Consolas</FontFamily>
+
+  <!-- spacing: a 4pt grid -->
+  <Thickness x:Key="PadTight">6,4,6,4</Thickness>
+  <Thickness x:Key="PadBase">12,8,12,8</Thickness>
+  <Thickness x:Key="PadRoomy">16,12,16,12</Thickness>
+  <Thickness x:Key="StackGap">0,0,0,8</Thickness>
+
+  <CornerRadius x:Key="RadiusSmall">3</CornerRadius>
+  <CornerRadius x:Key="RadiusBase">6</CornerRadius>
+
+</ResourceDictionary>

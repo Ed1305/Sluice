@@ -1,0 +1,22 @@
+<Window x:Class="Sluice.App.Views.DownloadCompleteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Download complete" Height="230" Width="520"
+        Background="{DynamicResource BgWindow}"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False">
+  <StackPanel Margin="20">
+    <TextBlock Style="{StaticResource Heading}" Text="Download complete" />
+    <TextBlock x:Name="FileNameText" Text="" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+    <TextBlock x:Name="DetailText" Style="{StaticResource Caption}" Text="" Margin="0,0,0,16" />
+
+    <CheckBox x:Name="DontShowAgain" Content="Don't show this again" Margin="0,0,0,16" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Style="{StaticResource ToolButton}" Content="Open folder" Click="OnOpenFolder" />
+      <Button Style="{StaticResource ToolButton}" Content="Close" Click="OnClose" />
+      <Button Style="{StaticResource PrimaryButton}" Content="Open file"
+              IsDefault="True" Click="OnOpenFile" />
+    </StackPanel>
+  </StackPanel>
+</Window>

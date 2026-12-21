@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <!-- Deliberately NOT UseWindowsForms. It was only ever here for NotifyIcon, and it drags
+         System.Drawing and System.Windows.Forms into every file's implicit usings, which
+         makes Color, Brush, Timer, CheckBox and DragEventArgs ambiguous against their WPF
+         namesakes. The tray icon now talks to Shell_NotifyIcon directly instead. -->
+    <AssemblyName>Sluice.App</AssemblyName>
+    <RootNamespace>Sluice.App</RootNamespace>
+    <ApplicationIcon>Assets\sluice.ico</ApplicationIcon>
+    <AssemblyTitle>Sluice</AssemblyTitle>
+    <Product>Sluice</Product>
+    <Version>0.1.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <StartupObject>Sluice.App.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- App.xaml is a Page, not the ApplicationDefinition, so the markup compiler does not
+         generate a static Main for it. Program.cs owns the entry point instead; see the
+         comment there for why the generated one collides with itself in this project. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" SubType="Designer" Generator="MSBuild:Compile" />
+  </ItemGroup>
+
+  <!-- No <Using> items here on purpose. The WPF markup compiler's two-pass build compiles
+       the sources in a generated temporary project that does not inherit them, so an
+       implicit using added this way resolves in the IDE and then fails the build. Every file
+       that needs System.IO or System.Net.Http declares it explicitly instead. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sluice.Engine\Sluice.Engine.csproj" />
+    <ProjectReference Include="..\Sluice.Store\Sluice.Store.csproj" />
+    <ProjectReference Include="..\Sluice.Ipc\Sluice.Ipc.csproj" />
+    <ProjectReference Include="..\Sluice.Media\Sluice.Media.csproj" />
+    <ProjectReference Include="..\Sluice.Spider\Sluice.Spider.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\sluice.ico" Condition="Exists('Assets\sluice.ico')" />
+  </ItemGroup>
+</Project>

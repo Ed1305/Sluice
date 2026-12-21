@@ -1,0 +1,61 @@
+<Window x:Class="Sluice.App.Views.ConnectBrowsersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connect your browser" Height="520" Width="620"
+        Background="{DynamicResource BgWindow}"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+  <DockPanel Margin="20">
+
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Style="{StaticResource Heading}" Text="Connect your browser" />
+      <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,14"
+                 Text="Sluice registers itself with every browser it finds. Then you load the extension once, and downloads and videos come straight here." />
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+      <TextBlock Style="{StaticResource Caption}" Text="EXTENSION FOLDER" Margin="0,0,0,4" />
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="FolderBox" Grid.Column="0" IsReadOnly="True" />
+        <Button Grid.Column="1" Style="{StaticResource ToolButton}" Content="Open"
+                Margin="6,0,0,0" Click="OnOpenFolder" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Style="{StaticResource ToolButton}" Content="Close" Click="OnClose" />
+        <Button Style="{StaticResource PrimaryButton}" Content="Connect browsers"
+                IsDefault="True" Click="OnConnect" />
+      </StackPanel>
+    </StackPanel>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <ListView x:Name="ResultList" Grid.Row="0" Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                ItemContainerStyle="{StaticResource RowStyle}">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="Browser" Width="140" DisplayMemberBinding="{Binding Browser}" />
+            <GridViewColumn Header="Status" Width="400" DisplayMemberBinding="{Binding Status}" />
+          </GridView>
+        </ListView.View>
+      </ListView>
+
+      <Border Grid.Row="1" Background="{DynamicResource BgSurfaceAlt}"
+              BorderBrush="{DynamicResource Border}" BorderThickness="1"
+              CornerRadius="4" Padding="12" Margin="0,12,0,0">
+        <StackPanel>
+          <TextBlock Text="Then, once per browser:" FontWeight="SemiBold" Margin="0,0,0,6" />
+          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                     Text="1.  Open the extensions page and turn on Developer mode.&#10;2.  Choose &quot;Load unpacked&quot; and pick the folder below.&#10;3.  That's it — the extension keeps the same ID on every machine, so nothing needs pasting." />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

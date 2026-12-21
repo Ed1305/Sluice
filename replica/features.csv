@@ -1,0 +1,64 @@
+feature,area,priority,original,clone,notes
+Segmented parallel download with dynamic re-splitting,engine,must,yes,yes,the product - new connection takes half the largest remaining segment
+Resume an interrupted download via HTTP Range,engine,must,yes,yes,
+Resume after a crash or reboot from an on-disk segment map,engine,must,yes,yes,the half of the core loop people actually pay for
+Fall back to one connection when the server ignores Range,engine,must,yes,yes,must detect this on the first response not mid-download
+HTTP and HTTPS downloads,engine,must,yes,yes,
+Pause and resume a running download,engine,must,yes,yes,
+Automatic retry of a failed segment with backoff,engine,must,yes,yes,
+Main download list with size status speed ETA and description,main window,must,yes,yes,S01
+Sort the list by any column,main window,must,yes,yes,
+Per-download progress dialog with a segment chart,main window,must,yes,yes,S03 - the chart is what makes the speed claim visible
+Download File Info dialog before the download starts,main window,must,yes,yes,S02
+Add a download by URL manually,main window,must,yes,yes,S05
+Delete a download and optionally its partial file,main window,must,yes,yes,
+Browser extension that takes over download clicks,browser,must,yes,yes,MV3 - you have prior art in E:\VideoButton
+Right-click a link to send it to the app,browser,must,yes,yes,
+Native messaging bridge between extension and desktop app,browser,must,yes,yes,the join that makes it a desktop app and not a web tool
+Windows installer with desktop and Start menu icons,native,must,yes,yes,S18 - explicitly requested
+System tray icon with context menu and balloons,native,must,yes,yes,S13
+Start with Windows,native,must,yes,yes,
+Default save directory plus per-download save-to,files,must,yes,yes,
+Code-signed binaries and installer,native,must,no,no,"deferred: needs a certificate, not a code change; build.ps1 -Sign is wired. Azure managed signing is not open to individuals outside the USA/Canada - see docs/SIGNING.md"
+Download categories by file type,files,should,yes,yes,built-ins Music Video Programs Documents
+Automatic save folder per category,files,should,yes,yes,
+Editable file-type list deciding what to take over,browser,should,yes,yes,Options->File Types
+Per-site exclusion list with wildcards,browser,should,yes,yes,
+Clipboard URL monitoring,browser,should,yes,no,easy to make annoying - default it off; partial: the Add URL dialog prefills from the clipboard; no background watcher
+Drag and drop a link onto the main window,main window,should,yes,yes,
+Floating always-on-top drop target,main window,should,yes,no,S11; deferred: the main window accepts drops already
+Download Complete dialog with Open and Open Folder,main window,should,yes,yes,S04
+Silent mode that suppresses all dialogs,main window,should,yes,yes,
+Properties dialog to edit URL path and description,main window,should,yes,yes,S06 - also the repair path for a dead link
+Scheduler with start and stop times per queue,scheduler,should,yes,yes,S08
+Multiple named download queues,scheduler,should,yes,yes,
+Simultaneous-file count set per queue,scheduler,should,yes,yes,
+Turn off the computer when a queue finishes,scheduler,should,yes,yes,must not fire on a manual stop
+Global bandwidth speed limiter,engine,should,yes,yes,S16
+Per-server connection limit exceptions,engine,should,yes,no,needed for servers that cap connections per IP
+Dark theme,ui,should,yes,yes,
+FTP downloads,engine,should,yes,no,much less relevant in 2026 than when IDM shipped it
+Video download panel over web players,video,could,yes,yes,S12 - biggest draw and biggest legal exposure
+HLS and DASH manifest download,video,could,yes,yes,segment lists not single files
+Mux separate audio and video streams,video,could,yes,yes,ffmpeg without re-encoding; check codec licensing
+Download every link on a page as a batch,browser,could,yes,no,S14
+Periodic synchronization queue,scheduler,could,yes,no,re-download only if changed on the server
+Download quota per hour or per window,scheduler,could,yes,no,for fair-access connections
+Site grabber wizard with crawl filters,grabber,could,yes,yes,built as one window rather than a four-step wizard
+Grabber project templates,grabber,could,yes,yes,all images / all audio / whole site
+Convert links to local for offline browsing,grabber,could,yes,no,crawler built; link rewriting not done
+Proxy PAC and SOCKS support,network,could,yes,no,
+Stored site logins per URL and directory,network,could,yes,no,store in Windows Credential Manager not plaintext
+Basic NTLM and Kerberos authentication,network,could,yes,no,Negotiate matters for corporate networks
+Import and export the download list,main window,could,yes,no,S17
+Quick update check with a what's-new list,native,could,yes,no,S19 - needs a signed updater
+Run an antivirus scan on a completed download,native,could,yes,no,shell out to the configured scanner
+Command line interface for scripted downloads,native,could,yes,no,idman /d URL equivalent - cheap and genuinely useful
+Customizable toolbar buttons and columns,ui,could,yes,no,
+Sound on download events,ui,could,yes,no,
+50+ language translations,ui,skip,yes,skip,human translation work - ship English then add on demand
+Downloadable toolbar skin packs,ui,skip,yes,skip,their artwork and a dead UI fashion
+Affiliate programme and Tell a Friend,growth,skip,yes,skip,not a product feature
+Download of DRM-protected streams,video,skip,no,skip,detected and refused with an explanation; AES-128 delivery encryption IS supported
+Their serial-number registration scheme,licensing,skip,yes,skip,build your own; theirs is the most-pirated thing about the product
+MMS protocol support,engine,skip,yes,skip,legacy Microsoft streaming - effectively dead

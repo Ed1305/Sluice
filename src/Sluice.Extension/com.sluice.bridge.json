@@ -1,0 +1,9 @@
+{
+  "name": "com.sluice.bridge",
+  "description": "Sluice native messaging bridge",
+  "path": "SLUICE_INSTALL_DIR\\Sluice.Bridge.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://iobcablenibhmbnlpoicmihndbihffkp/"
+  ]
+}

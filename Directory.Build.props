@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep the build quiet and deterministic across machines. -->
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+</Project>
