@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using Sluice.App.Controls;
 using Sluice.Ipc;
@@ -37,7 +38,7 @@ public partial class MediaDownloadWindow : Window
         {
             // Read the manifest the way the page's player did, or hosts that check who is
             // asking answer 403/404.
-            _manifest = await App.Media.InspectAsync(_message.Url, Context, _cts.Token);
+            _manifest = await App.Media.InspectAsync(_message.Url, Context, _message.Companions, _cts.Token);
 
             if (_manifest.IsLive)
             {
@@ -89,6 +90,10 @@ public partial class MediaDownloadWindow : Window
         {
             ShowError("Protected by DRM", ex.Message);
         }
+        catch (InvalidDataException ex) when (ex.Message == Media.StreamAssembler.SoundOnlyMessage)
+        {
+            ShowError("Only the sound was found", ex.Message);
+        }
         catch (Exception ex)
         {
             ShowError("Could not read that stream", ex.Message);
@@ -131,7 +136,7 @@ public partial class MediaDownloadWindow : Window
         App.Media.Start(
             _message.Url, row.Variant,
             string.IsNullOrWhiteSpace(_message.Title) ? null : _message.Title,
-            _message.Referrer, folder, context: Context);
+            _message.Referrer, folder, context: Context, companions: _message.Companions);
 
         App.Main?.Show();
         Close();

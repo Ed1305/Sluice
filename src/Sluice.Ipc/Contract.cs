@@ -37,6 +37,13 @@ public sealed class AddDownloadMessage
     /// </summary>
     [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; set; }
 
+    /// <summary>
+    /// Other playlists the same player loaded (for example its picture playlist when
+    /// <see cref="Url"/> is its sound playlist). http(s) URLs only.
+    /// </summary>
+    [JsonPropertyName("companions")] public List<string>? Companions { get; set; }
+
+    public const int MaxCompanions = 16;
     public const int MaxHeaders = 32;
     public const int MaxHeaderValueLength = 8192;
 
@@ -60,6 +67,23 @@ public sealed class AddDownloadMessage
         {
             reason = "only http and https are accepted";
             return false;
+        }
+        if (Companions is { } companions)
+        {
+            if (companions.Count > MaxCompanions)
+            {
+                reason = "too many companion streams";
+                return false;
+            }
+            foreach (var companion in companions)
+            {
+                if (!Uri.TryCreate(companion, UriKind.Absolute, out var c) ||
+                    (c.Scheme != Uri.UriSchemeHttp && c.Scheme != Uri.UriSchemeHttps))
+                {
+                    reason = "companion streams must be http or https";
+                    return false;
+                }
+            }
         }
         if (Headers is { } headers)
         {

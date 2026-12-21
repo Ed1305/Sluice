@@ -18,6 +18,12 @@ public sealed class MediaDownloadRequest
     /// <see cref="Referrer"/> is sent.
     /// </summary>
     public RequestContext? Context { get; init; }
+
+    /// <summary>
+    /// Other playlists the same player loaded, so a picture playlist and a sound playlist
+    /// can be found and joined when the page never loaded a master playlist.
+    /// </summary>
+    public IReadOnlyList<string>? Companions { get; init; }
 }
 
 public sealed class MediaDownloadResult
@@ -56,6 +62,14 @@ public sealed class MediaDownloadService
         string url, RequestContext context, CancellationToken ct = default)
         => new MediaProbe(_http, context).ProbeAsync(url, null, ct);
 
+    /// <summary>
+    /// Read a stream together with the other playlists its player loaded, and put picture
+    /// and sound together when no master playlist was loaded.
+    /// </summary>
+    public Task<MediaManifest> InspectAsync(
+        string url, RequestContext? context, IReadOnlyList<string>? companions, CancellationToken ct = default)
+        => StreamAssembler.AssembleAsync(_http, context, url, companions, ct);
+
     public async Task<MediaDownloadResult> DownloadAsync(
         MediaDownloadRequest request,
         IProgress<SegmentProgress>? progress = null,
@@ -70,8 +84,8 @@ public sealed class MediaDownloadService
                 (request.Referrer is { Length: > 0 } r ? new RequestContext { Referrer = r } : null);
             var probe = context is null ? _probe : new MediaProbe(_http, context);
 
-            var manifest = await probe
-                .ProbeAsync(request.Url, request.Referrer, ct).ConfigureAwait(false);
+            var manifest = await StreamAssembler
+                .AssembleAsync(_http, context, request.Url, request.Companions, ct).ConfigureAwait(false);
 
             if (manifest.IsLive)
                 throw new NotSupportedException(

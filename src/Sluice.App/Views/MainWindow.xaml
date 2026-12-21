@@ -103,7 +103,7 @@
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <StackPanel Margin="2,1,2,1">
-                      <TextBlock Text="{Binding StatusText}" />
+                      <TextBlock Text="{Binding StatusText}" ToolTip="{Binding ErrorText}" />
                       <ProgressBar Height="4" Margin="0,3,0,0"
                                    Minimum="0" Maximum="100"
                                    Value="{Binding ProgressPercent, Mode=OneWay}"

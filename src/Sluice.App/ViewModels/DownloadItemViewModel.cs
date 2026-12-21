@@ -67,6 +67,11 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
         _ => Record.Status.ToString()
     };
 
+    /// <summary>Why the row stopped, in the words the downloader gave. Empty unless it failed.</summary>
+    public string? ErrorText =>
+        Record.Status == DownloadStatus.Error && Record.ErrorMessage is { Length: > 0 } m ? m : null;
+    public bool HasError => ErrorText is not null;
+
     public bool CanStart => Record.Status is DownloadStatus.Paused or DownloadStatus.Queued or DownloadStatus.Error;
     public bool CanPause => Record.Status is DownloadStatus.Downloading or DownloadStatus.Connecting;
     public bool IsComplete => Record.Status == DownloadStatus.Complete;
@@ -109,7 +114,7 @@ public sealed class DownloadItemViewModel : INotifyPropertyChanged
             nameof(HasKnownSize), nameof(TotalBytesOrZero), nameof(Status), nameof(StatusText), nameof(CanStart),
             nameof(CanPause), nameof(IsComplete), nameof(IsRunning), nameof(SpeedText),
             nameof(EtaText), nameof(ResumeText), nameof(Description), nameof(FullPath),
-            nameof(Quality), nameof(IsMedia)
+            nameof(Quality), nameof(IsMedia), nameof(ErrorText), nameof(HasError)
         })
             Raise(name);
     }

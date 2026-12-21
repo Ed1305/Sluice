@@ -184,7 +184,7 @@
 
     const pool = frameStreams && frameStreams.length ? frameStreams : tabStreams || [];
     const seen = new Set((exclude || []).filter(isHttp).map(normaliseUrl));
-    return pool
+    const sorted = pool
       .filter((s) => s && isHttp(s.url) && KIND_RANK[s.kind] !== undefined)
       .map((s, index) => ({ s, index }))
       .sort((a, b) =>
@@ -193,6 +193,46 @@
         b.index - a.index)
       .map(({ s }) => s)
       .filter((s) => (seen.has(s.url) ? false : (seen.add(s.url), true)));
+    return groupHls(sorted);
+  }
+
+  const AUDIO_PATH = /\/(a\d+|audio[^/]*|aud[^/]*|sound)\//i;
+  // Only the file name counts: "/main/" or "/index/" folders say nothing.
+  const MASTER_NAME = /\/[^/?#]*master[^/?#]*\.m3u8(\?|#|$)/i;
+
+  /**
+   * A player that skips the master playlist loads one playlist for the picture and another
+   * for the sound. Offered one by one, the user may pick the sound and get a file with no
+   * picture. So the HLS playlists one frame loaded become a single choice: the likeliest
+   * master (or picture) playlist, with the rest as companions for Sluice to sort out.
+   */
+  function groupHls(list) {
+    const out = [];
+    const groups = new Map();
+    for (const s of list) {
+      if (s.kind !== "hls") {
+        out.push(s);
+        continue;
+      }
+      const key = s.frameId ?? 0;
+      let group = groups.get(key);
+      if (!group) {
+        group = [];
+        groups.set(key, group);
+        out.push(group);
+      }
+      group.push(s);
+    }
+    return out.map((item) => {
+      if (!Array.isArray(item)) return item;
+      if (item.length === 1) return item[0];
+      const rank = (s) => (MASTER_NAME.test(s.url) ? 0 : AUDIO_PATH.test(s.url) ? 2 : 1);
+      const main = [...item].sort((a, b) => rank(a) - rank(b))[0];
+      return {
+        ...main,
+        companions: item.filter((s) => s !== main).map((s) => s.url).slice(0, 15)
+      };
+    });
   }
 
   /** Big enough to be a player rather than a thumbnail, avatar or tracking pixel. */
