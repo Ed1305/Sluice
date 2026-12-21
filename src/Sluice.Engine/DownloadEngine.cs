@@ -125,7 +125,11 @@ public sealed class DownloadEngine : IDisposable
 
             progress?.Report(Snapshot(context, DownloadState.Completing, 0));
 
-            if (!map!.LengthKnown) map.SealLength(map.TotalReceived);
+            // The length becomes known when the body actually ends. Still unknown here means
+            // the stream never finished, so the .part is not the whole file.
+            if (!map!.LengthKnown)
+                throw new IOException(
+                    $"The connection ended before the file did ({map.TotalReceived} bytes received).");
             map.Save(sidecarPath);
 
             long received = map.TotalReceived;
@@ -270,12 +274,14 @@ public sealed class DownloadEngine : IDisposable
                 Interlocked.Exchange(ref ctx.ConsecutiveFailuresField, 0);
                 ctx.Failure = null;              // recovered; do not report a stale error
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                return;
+                return;                          // a pause, or another worker gave up
             }
             catch (Exception ex)
             {
+                // Includes a request that timed out: that is a failure to retry and count,
+                // not a pause, or a cut-off file could be reported as complete.
                 int failures = Interlocked.Increment(ref ctx.ConsecutiveFailuresField);
                 ctx.Failure ??= ex;
                 if (failures >= _options.FailureBudget)
@@ -302,7 +308,7 @@ public sealed class DownloadEngine : IDisposable
                 await TransferSegmentAsync(ctx, segment, token).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception) when (attempt < _options.MaxRetriesPerSegment)
             {
                 // Without Range support the retry re-requests the whole body, so the

@@ -37,6 +37,8 @@ public static class MediaTests
         Console.WriteLine();
         Console.WriteLine("end to end");
         await RunAsync("downloads and muxes a real HLS stream", EndToEndHls);
+        await RunAsync("keeps writing while one early segment lags", SlowSegmentDoesNotHang);
+        await RunAsync("reports a failed segment as an error, not a pause", FailedSegmentIsAnError);
     }
 
     // ---- hls ---------------------------------------------------------------
@@ -417,5 +419,68 @@ public static class MediaTests
         string output = await p.StandardOutput.ReadToEndAsync();
         await p.WaitForExitAsync();
         return output;
+    }
+
+    // ---- segment downloader -------------------------------------------------
+
+    /// <summary>Serves "seg{n}" as 1 KB of n, with optional delay or failure per segment.</summary>
+    private sealed class SegmentHandler : HttpMessageHandler
+    {
+        public int SlowIndex = -1;
+        public TimeSpan SlowFor = TimeSpan.FromMilliseconds(600);
+        public int FailIndex = -1;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken ct)
+        {
+            int n = int.Parse(request.RequestUri!.AbsolutePath.TrimStart('/')["seg".Length..]);
+            if (n == SlowIndex) await Task.Delay(SlowFor, ct);
+            if (n == FailIndex) return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            var body = Enumerable.Repeat((byte)(n % 251), 1024).ToArray();
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+        }
+    }
+
+    private static List<Sluice.Media.MediaSegment> Segments(int count) =>
+        Enumerable.Range(0, count)
+            .Select(i => new Sluice.Media.MediaSegment { Url = $"http://segments.test/seg{i}", SequenceNumber = i })
+            .ToList();
+
+    private static async Task SlowSegmentDoesNotHang()
+    {
+        // Segment 0 lags while the rest finish, so the downloader hits its out-of-order
+        // window. It used to wait there for ever, because nothing wrote while it waited.
+        var dir = FreshDir("media-window");
+        var output = Path.Combine(dir, "out.ts");
+        using var http = new HttpClient(new SegmentHandler { SlowIndex = 0 });
+        var downloader = new Sluice.Media.SegmentDownloader(http, concurrency: 2);
+
+        var work = downloader.DownloadAsync(Segments(40), output);
+        var done = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(15)));
+        True(done == work, "finished instead of waiting for ever");
+        Equal(40L * 1024, await work, "every segment written");
+
+        var bytes = File.ReadAllBytes(output);
+        for (int i = 0; i < 40; i++)
+            Equal((byte)(i % 251), bytes[i * 1024], $"segment {i} in its place");
+        Directory.Delete(dir, true);
+    }
+
+    private static async Task FailedSegmentIsAnError()
+    {
+        var dir = FreshDir("media-fail");
+        var output = Path.Combine(dir, "out.ts");
+        using var http = new HttpClient(new SegmentHandler { FailIndex = 5 });
+        var downloader = new Sluice.Media.SegmentDownloader(http, concurrency: 3);
+
+        Exception? caught = null;
+        try { await downloader.DownloadAsync(Segments(20), output); }
+        catch (Exception ex) { caught = ex; }
+
+        True(caught is not null, "the download failed");
+        True(caught is not OperationCanceledException,
+            $"failure is not dressed up as a pause (got {caught?.GetType().Name})");
+        True(caught is HttpRequestException, $"the real error came through (got {caught?.GetType().Name})");
+        Directory.Delete(dir, true);
     }
 }

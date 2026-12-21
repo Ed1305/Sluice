@@ -32,6 +32,10 @@ public sealed class TestServer : IAsyncDisposable
     public int FlakyResponses { get; set; } = 2;
     public TimeSpan ChunkDelay { get; set; } = TimeSpan.Zero;
 
+    /// <summary>Request numbers (1-based, the probe is 1) that wait before answering.</summary>
+    public HashSet<int> StallRequests { get; set; } = new();
+    public TimeSpan StallFor { get; set; } = TimeSpan.FromSeconds(3);
+
     private int _requestCount;
     private int _flakyServed;
 
@@ -70,7 +74,8 @@ public sealed class TestServer : IAsyncDisposable
 
     private async Task HandleAsync(HttpListenerContext ctx)
     {
-        Interlocked.Increment(ref _requestCount);
+        int number = Interlocked.Increment(ref _requestCount);
+        if (StallRequests.Contains(number)) await Task.Delay(StallFor);
         var req = ctx.Request;
         var res = ctx.Response;
 

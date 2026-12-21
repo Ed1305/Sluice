@@ -1,9 +1,6 @@
-const DEFAULTS = {
-  enabled: true,
-  minSizeBytes: 0,
-  extensions: [],
-  blockedHosts: []
-};
+// The same defaults the background worker uses. A separate, empty list here showed a blank
+// "file types" box, and saving it meant "take over everything".
+import { DEFAULTS } from "./defaults.js";
 
 const $ = (id) => document.getElementById(id);
 

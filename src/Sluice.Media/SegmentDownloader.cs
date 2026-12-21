@@ -85,50 +85,70 @@ public sealed class SegmentDownloader
         Exception? failure = null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        for (int index = state.CompletedSegments; index < segments.Count; index++)
+        try
         {
-            linked.Token.ThrowIfCancellationRequested();
-
-            // Do not race ahead of the writer: bound how far out of order we may get.
-            while (index - cursor.Next >= _window && !linked.IsCancellationRequested)
-                await Task.Delay(20, linked.Token).ConfigureAwait(false);
-
-            await slots.WaitAsync(linked.Token).ConfigureAwait(false);
-
-            int captured = index;
-            workers.Add(Task.Run(async () =>
+            for (int index = state.CompletedSegments; index < segments.Count; index++)
             {
-                try
-                {
-                    var bytes = await FetchAsync(segments[captured], linked.Token).ConfigureAwait(false);
-                    lock (pendingLock) pending[captured] = bytes;
-                }
-                catch (Exception ex)
-                {
-                    failure ??= ex;
-                    linked.Cancel();
-                }
-                finally
-                {
-                    slots.Release();
-                }
-            }, CancellationToken.None));
+                linked.Token.ThrowIfCancellationRequested();
 
-            // Drain whatever is now writable, in order.
-            await DrainAsync(pending, pendingLock, output, cursor, statePath).ConfigureAwait(false);
+                // Do not race ahead of the writer: bound how far out of order we may get.
+                // Keep draining while we wait, or the cursor never moves and this never ends.
+                while (index - cursor.Next >= _window)
+                {
+                    await DrainAsync(pending, pendingLock, output, cursor, statePath).ConfigureAwait(false);
+                    if (index - cursor.Next < _window) break;
+                    await Task.Delay(20, linked.Token).ConfigureAwait(false);
+                }
 
-            progress?.Report(new SegmentProgress
-            {
-                Completed = cursor.Completed,
-                Total = segments.Count,
-                BytesWritten = cursor.Written,
-                BytesPerSecond =
-                    (cursor.Written - baseline) / Math.Max(clock.Elapsed.TotalSeconds, 0.001),
-                Stage = "downloading"
-            });
+                await slots.WaitAsync(linked.Token).ConfigureAwait(false);
+
+                int captured = index;
+                workers.Add(Task.Run(async () =>
+                {
+                    try
+                    {
+                        var bytes = await FetchAsync(segments[captured], linked.Token).ConfigureAwait(false);
+                        lock (pendingLock) pending[captured] = bytes;
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.CompareExchange(ref failure, ex, null);
+                        try { linked.Cancel(); } catch (ObjectDisposedException) { }
+                    }
+                    finally
+                    {
+                        slots.Release();
+                    }
+                }, CancellationToken.None));
+
+                // Drain whatever is now writable, in order.
+                await DrainAsync(pending, pendingLock, output, cursor, statePath).ConfigureAwait(false);
+
+                progress?.Report(new SegmentProgress
+                {
+                    Completed = cursor.Completed,
+                    Total = segments.Count,
+                    BytesWritten = cursor.Written,
+                    BytesPerSecond =
+                        (cursor.Written - baseline) / Math.Max(clock.Elapsed.TotalSeconds, 0.001),
+                    Stage = "downloading"
+                });
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Not a pause: a worker failed and cancelled the others. Its error is reported below.
+        }
+        finally
+        {
+            // Workers never throw (they record failures instead), so this only waits for them.
+            await Task.WhenAll(workers).ConfigureAwait(false);
         }
 
-        await Task.WhenAll(workers).ConfigureAwait(false);
+        // A real pause wins over whatever the cancelled workers recorded.
+        ct.ThrowIfCancellationRequested();
+        if (failure is OperationCanceledException timedOut)
+            throw new IOException("A segment request timed out.", timedOut);
         if (failure is not null) throw failure;
 
         await DrainAsync(pending, pendingLock, output, cursor, statePath).ConfigureAwait(false);
@@ -206,7 +226,7 @@ public sealed class SegmentDownloader
 
                 return bytes;
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (ProtectedContentException) { throw; }      // never worth retrying
             catch when (attempt < maxAttempts - 1)
             {

@@ -44,6 +44,14 @@ public static class Program
                     continue;
                 }
 
+                // A reachability check from the extension's popup: answered here, never
+                // relayed, so it cannot add a download or start the app.
+                if (message is { Version: 1 } && string.Equals(message.Action, "ping", StringComparison.Ordinal))
+                {
+                    await Reply(stdout, true, "pong", cts.Token);
+                    continue;
+                }
+
                 string reason = "invalid message";
                 if (message is null || !message.IsValid(out reason))
                 {

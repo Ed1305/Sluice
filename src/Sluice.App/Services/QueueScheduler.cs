@@ -19,6 +19,7 @@ public sealed class QueueScheduler : IDisposable
     private readonly System.Threading.Timer _timer;
     private readonly HashSet<string> _startedByScheduler = new();
     private readonly object _sync = new();
+    private int _ticking;
 
     public event EventHandler<QueueEventArgs>? QueueStarted;
     public event EventHandler<QueueEventArgs>? QueueFinished;
@@ -35,8 +36,11 @@ public sealed class QueueScheduler : IDisposable
 
     public void Tick()
     {
+        // A completion prompt can block a tick for minutes; never let ticks pile up behind it.
+        if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
         try { TickCore(); }
         catch { /* a scheduler that throws on a tick stops scheduling for good */ }
+        finally { Volatile.Write(ref _ticking, 0); }
     }
 
     private void TickCore()
@@ -55,6 +59,18 @@ public sealed class QueueScheduler : IDisposable
                           now - queue.LastRunAt.Value >= TimeSpan.FromMinutes(
                               Math.Max(schedule.PeriodMinutes, 5));
                 shouldRun = shouldRun && due;
+            }
+            else if (queue.Kind == QueueKind.Download && shouldRun)
+            {
+                // A download queue runs once per window. Once it has drained, starting it
+                // again on the next tick would only repeat the completion action (a shutdown
+                // prompt every tick until the window closes).
+                var windowStart = now.Date + schedule.StartTime;
+                if (timeOfDay < schedule.StartTime) windowStart = windowStart.AddDays(-1);
+                bool ranThisWindow = queue.LastRunAt is { } last && last >= windowStart;
+                bool nothingLeft = queue.Items.All(id =>
+                    _store.GetDownload(id) is not { } d || d.Status == DownloadStatus.Complete);
+                shouldRun = !ranThisWindow && !nothingLeft;
             }
 
             bool running = IsRunning(queue);
