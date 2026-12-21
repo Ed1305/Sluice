@@ -46,6 +46,7 @@ public static class Program
         await StoreAndIpcTests.RunAllAsync();
         await MediaTests.RunAllAsync();
         await RequestContextTests.RunAllAsync();
+        await VideoTrackTests.RunAllAsync();
         await SpiderTests.RunAllAsync();
 
         return Summarise();

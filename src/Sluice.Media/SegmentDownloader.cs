@@ -228,6 +228,10 @@ public sealed class SegmentDownloader
                         .DecryptAsync(bytes, encryption, segment.SequenceNumber, ct)
                         .ConfigureAwait(false);
 
+                // A segment dressed up as an image keeps its picture header in front of the
+                // transport stream; joined as-is, the video track gets lost.
+                if (!segment.IsInitialisation) bytes = TsCleaner.Clean(bytes);
+
                 return bytes;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

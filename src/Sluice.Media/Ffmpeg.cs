@@ -99,12 +99,26 @@ public static class Ffmpeg
         string ffmpegPath, string videoPath, string? audioPath, string outputPath,
         CancellationToken ct = default)
     {
-        var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error", "-i", videoPath };
-        if (audioPath is { Length: > 0 }) { args.Add("-i"); args.Add(audioPath); }
+        // Look further into the file than ffmpeg's default before deciding what streams it
+        // holds: some streams carry only sound for the first seconds, and a video track found
+        // late is otherwise dropped, leaving a file that plays sound with no picture.
+        var args = new List<string>
+        {
+            "-y", "-hide_banner", "-loglevel", "error",
+            "-analyzeduration", "60M", "-probesize", "100M",
+            "-i", videoPath
+        };
+        if (audioPath is { Length: > 0 })
+        {
+            args.AddRange(new[] { "-analyzeduration", "60M", "-probesize", "100M", "-i", audioPath });
+        }
 
         args.AddRange(new[] { "-c", "copy" });
         if (audioPath is { Length: > 0 })
             args.AddRange(new[] { "-map", "0:v:0", "-map", "1:a:0" });
+        else
+            // Keep the picture and the sound explicitly, rather than ffmpeg's one-of-each guess.
+            args.AddRange(new[] { "-map", "0:v:0?", "-map", "0:a:0?" });
 
         if (outputPath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
         {
@@ -122,6 +136,43 @@ public static class Ffmpeg
     public static Task RemuxAsync(
         string ffmpegPath, string inputPath, string outputPath, CancellationToken ct = default)
         => MuxAsync(ffmpegPath, inputPath, null, outputPath, ct);
+
+    /// <summary>
+    /// The kinds of stream a file holds ("video", "audio", ...), read from ffmpeg's own
+    /// description of its input. ffprobe is not used because Sluice only fetches ffmpeg.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> StreamKindsAsync(
+        string ffmpegPath, string path, CancellationToken ct = default)
+    {
+        var info = new ProcessStartInfo(ffmpegPath)
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var a in new[] { "-hide_banner", "-i", path }) info.ArgumentList.Add(a);
+
+        using var process = new Process { StartInfo = info };
+        if (!process.Start()) throw new InvalidOperationException("Could not start ffmpeg.");
+        var stderr = await process.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        return ParseStreamKinds(stderr);
+    }
+
+    /// <summary>"Stream #0:0[0x100]: Video: h264 ..." becomes "video".</summary>
+    internal static IReadOnlyList<string> ParseStreamKinds(string ffmpegOutput)
+    {
+        var kinds = new List<string>();
+        foreach (var raw in ffmpegOutput.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith("Stream #", StringComparison.Ordinal)) continue;
+            var match = System.Text.RegularExpressions.Regex.Match(line, @": (Video|Audio|Subtitle|Data|Attachment):");
+            if (match.Success) kinds.Add(match.Groups[1].Value.ToLowerInvariant());
+        }
+        return kinds;
+    }
 
     private static async Task RunAsync(string exe, IReadOnlyList<string> args, CancellationToken ct)
     {

@@ -80,11 +80,14 @@ public static class HlsParser
             if (url is null) continue;
 
             (int? width, int? height) = ParseResolution(info.GetValueOrDefault("RESOLUTION"));
+            var codecs = info.GetValueOrDefault("CODECS");
 
             variants.Add(new MediaVariant
             {
                 Url = Resolve(sourceUrl, url),
-                Kind = StreamKind.Video,
+                // A rendition whose codecs are all audio has no picture: offering it as a
+                // "quality" gives a file that plays sound only.
+                Kind = height is null && IsAudioOnly(codecs) ? StreamKind.Audio : StreamKind.Video,
                 Width = width,
                 Height = height,
                 Bandwidth = ParseLong(info.GetValueOrDefault("BANDWIDTH")),
@@ -329,5 +332,17 @@ public static class HlsParser
         return Uri.TryCreate(new Uri(baseUrl), reference, out var combined)
             ? combined.ToString()
             : reference;
+    }
+
+    private static readonly string[] AudioCodecs =
+        { "mp4a", "ac-3", "ec-3", "ac-4", "opus", "flac", "mp3", "alac", "dtsc", "dtse", "dtsh", "vorbis" };
+
+    /// <summary>True when every codec listed is an audio codec.</summary>
+    internal static bool IsAudioOnly(string? codecs)
+    {
+        if (string.IsNullOrWhiteSpace(codecs)) return false;
+        var list = codecs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return list.Length > 0 && list.All(c =>
+            AudioCodecs.Any(a => c.StartsWith(a, StringComparison.OrdinalIgnoreCase)));
     }
 }
