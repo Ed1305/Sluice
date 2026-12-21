@@ -47,7 +47,8 @@ chrome.runtime.sendMessage({ type: "ping" }, (reply) => {
         type: "sluice-download-stream",
         stream,
         title: tab.title || "",
-        pageUrl: tab.url || ""
+        pageUrl: tab.url || "",
+        tabId: tab.id
       });
       go.textContent = r && r.ok ? "Sent" : "Failed";
     });

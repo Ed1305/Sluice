@@ -55,8 +55,8 @@ function page(body, title) {
   </head><body>${body}</body></html>`;
 }
 
-const mseScript = (manifest) => `
-  fetch(${JSON.stringify(manifest)}).then(r => r.text());
+const mseScript = (manifest, headers = {}) => `
+  fetch(${JSON.stringify(manifest)}, { headers: ${JSON.stringify(headers)} }).then(r => r.text());
   document.currentScript.previousElementSibling.src = URL.createObjectURL(new MediaSource());`;
 
 function routes(otherOrigin) {
@@ -66,7 +66,7 @@ function routes(otherOrigin) {
         <video id="direct" src="/clip.webm" width="640" height="360" muted controls></video></section>
       <section><h2>2. Streaming player (HLS)</h2>
         <video id="mse" width="640" height="360" muted></video>
-        <script>${mseScript("/hls/master.m3u8")}</script></section>
+        <script>${mseScript("/hls/master.m3u8", { "X-Player-Token": "tok-123" })}</script></section>
       <section><h2>3. Embedded player from another site</h2>
         <iframe id="embed" src="${otherOrigin}/embed.html" width="700" height="420"></iframe></section>
       <section><h2>4. Player added later, inside a closed shadow root</h2><div id="late"></div>
@@ -121,7 +121,8 @@ function serve(port, otherOrigin) {
     const body = table[url.pathname];
     if (!body) { res.writeHead(404).end(); return; }
     const type = url.pathname.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "text/html";
-    res.writeHead(200, { "Content-Type": type }).end(body);
+    const extra = url.pathname === "/index.html" ? { "Set-Cookie": "sess=abc123; Path=/" } : {};
+    res.writeHead(200, { "Content-Type": type, ...extra }).end(body);
   });
   return new Promise((resolve) => server.listen(port, "127.0.0.1", () => resolve(server)));
 }
@@ -256,6 +257,8 @@ async function waitFor(fn, what, ms = 8000) {
       const msg = await waitFor(() => messages()[before], "a message to Sluice");
       assert.equal(msg.action, "add");
       assert.equal(msg.url, `http://127.0.0.1:${A}/clip.webm`);
+      assert.ok(msg.headers && Object.keys(msg.headers).some((k) => k.toLowerCase() === "referer"),
+        "a plain file also goes with the headers the browser fetched it with");
       assert.equal(msg.fileName, "Sunday Service Psalm 116.webm");
       assert.equal(msg.referrer, `http://127.0.0.1:${A}/index.html`);
     });
@@ -267,6 +270,10 @@ async function waitFor(fn, what, ms = 8000) {
       assert.equal(msg.action, "media");
       assert.equal(msg.url, `http://127.0.0.1:${A}/hls/master.m3u8`);
       assert.equal(msg.streamKind, "hls");
+      const token = Object.entries(msg.headers || {}).find(([k]) => k.toLowerCase() === "x-player-token");
+      assert.equal(token && token[1], "tok-123", "the player's own header is passed on");
+      assert.match(msg.cookies || "", /sess=abc123/, "the cookie the player's request carried is passed on");
+      assert.ok(Object.keys(msg.headers).some((k) => k.toLowerCase() === "user-agent"), "the real User-Agent is passed on");
     });
 
     await step("player in a cross-origin iframe hands over its own manifest", async () => {

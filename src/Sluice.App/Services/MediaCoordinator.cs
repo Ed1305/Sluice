@@ -35,13 +35,27 @@ public sealed class MediaCoordinator
         return service.InspectAsync(url, referrer, ct);
     }
 
+    /// <summary>Read the manifest with the browser's headers and cookies.</summary>
+    public Task<Media.MediaManifest> InspectAsync(
+        string url, Media.RequestContext context, CancellationToken ct = default)
+    {
+        var service = new Media.MediaDownloadService(_http);
+        return service.InspectAsync(url, context, ct);
+    }
+
+    /// <summary>The browser's side of the request, as saved on the row, so a resume asks the same way.</summary>
+    private static Media.RequestContext ContextFor(DownloadRecord record) =>
+        Media.RequestContext.ForStream(
+            record.Url, record.Referrer ?? record.PageUrl, record.UserAgent, record.Cookies, record.Headers);
+
     public DownloadRecord Start(
         string url,
         Media.MediaVariant? quality,
         string? title,
         string? referrer,
         string? saveFolder,
-        string container = "mp4")
+        string container = "mp4",
+        Media.RequestContext? context = null)
     {
         string name = Sluice.Engine.FileNames.Sanitize(
             string.IsNullOrWhiteSpace(title) ? Sluice.Engine.FileNames.FromUrl(url) : title!);
@@ -58,6 +72,10 @@ public sealed class MediaCoordinator
             FileName = $"{name}.{container}",
             SaveFolder = folder,
             PageUrl = referrer,
+            Referrer = context?.Referrer ?? referrer,
+            UserAgent = context?.UserAgent,
+            Cookies = context?.Cookies,
+            Headers = HeadersFor(context),
             IsMedia = true,
             MediaQuality = quality?.QualityLabel,
             Status = DownloadStatus.Connecting,
@@ -100,6 +118,16 @@ public sealed class MediaCoordinator
         }
     }
 
+    private static Dictionary<string, string>? HeadersFor(Media.RequestContext? context)
+    {
+        if (context is null) return null;
+        var headers = context.Headers is null
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(context.Headers, StringComparer.OrdinalIgnoreCase);
+        if (context.Origin is { Length: > 0 } origin) headers["Origin"] = origin;
+        return headers.Count > 0 ? headers : null;
+    }
+
     private readonly Dictionary<string, CancellationTokenSource> _running = new();
     private readonly object _sync = new();
 
@@ -135,7 +163,7 @@ public sealed class MediaCoordinator
             // A resumed row only remembers its quality label; find that rendition again.
             if (quality is null && record.MediaQuality is { Length: > 0 } label)
             {
-                var manifest = await service.InspectAsync(record.Url, record.PageUrl, ct).ConfigureAwait(false);
+                var manifest = await service.InspectAsync(record.Url, ContextFor(record), ct).ConfigureAwait(false);
                 quality = manifest.Video.FirstOrDefault(v => v.QualityLabel == label);
             }
 
@@ -156,6 +184,7 @@ public sealed class MediaCoordinator
                 SaveFolder = record.SaveFolder,
                 FileName = Path.GetFileNameWithoutExtension(record.FileName),
                 Referrer = record.PageUrl,
+                Context = ContextFor(record),
                 Quality = quality,
                 Container = container
             }, progress, ct).ConfigureAwait(false);

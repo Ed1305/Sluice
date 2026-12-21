@@ -9,6 +9,10 @@ public sealed class DownloadRecord
     public string? Referrer { get; set; }
     public string? UserAgent { get; set; }
     public string? Cookies { get; set; }
+
+    /// <summary>Other request headers the browser sent (Origin, Accept, Authorization...).</summary>
+    public Dictionary<string, string>? Headers { get; set; }
+
     public string FileName { get; set; } = "";
     public string SaveFolder { get; set; } = "";
     public string? Description { get; set; }

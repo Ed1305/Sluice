@@ -135,3 +135,32 @@ test("files that other players on the page are playing are left out", () => {
   });
   assert.deepEqual(list.map((s) => s.url), ["https://cdn.example/main.m3u8", "https://cdn.example/feature.mp4"]);
 });
+
+test("the player's request headers are kept for replay, transport headers are not", () => {
+  const { headers, cookie } = core.replayableHeaders([
+    { name: "Referer", value: "https://player.example/embed/1" },
+    { name: "Origin", value: "https://player.example" },
+    { name: "User-Agent", value: "Mozilla/5.0 Chrome/143" },
+    { name: "Cookie", value: "sess=1; theme=dark" },
+    { name: "Authorization", value: "Bearer x" },
+    { name: "X-Player-Token", value: "tok" },
+    { name: "sec-fetch-mode", value: "cors" },
+    { name: "Range", value: "bytes=0-" },
+    { name: "Host", value: "cdn.example" },
+    { name: "Accept-Encoding", value: "gzip" },
+    { name: "X-Split", value: "a\r\nInjected: 1" },
+    { name: "Bad Name", value: "x" }
+  ]);
+  assert.equal(cookie, "sess=1; theme=dark");
+  assert.deepEqual(Object.keys(headers).sort(), [
+    "Authorization", "Origin", "Referer", "User-Agent", "X-Player-Token", "sec-fetch-mode"
+  ]);
+});
+
+test("entries shared with page frames carry no request headers or cookies", () => {
+  const entry = { url: "https://cdn.example/a.m3u8", kind: "hls", request: { headers: { Authorization: "x" }, cookie: "s=1" } };
+  const shared = core.publicEntry(entry);
+  assert.equal(shared.request, undefined);
+  assert.equal(shared.url, entry.url);
+  assert.ok(entry.request, "the stored entry keeps them");
+});
