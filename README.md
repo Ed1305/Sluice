@@ -92,8 +92,9 @@ project files — nothing in the code depends on a .NET 10 API.
 
 ```powershell
 dotnet run --project tests\Sluice.Engine.Tests   # the test suite
-pwsh build.ps1                                   # test + publish to dist\app
-pwsh build.ps1 -Installer                        # also build the installer (needs Inno Setup 6)
+powershell -ExecutionPolicy Bypass -File .\build.ps1             # test + publish to dist\app
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Run        # ...and start Sluice
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Installer  # also build the installer (needs Inno Setup 6)
 ```
 
 `build.ps1` publishes self-contained by default — someone trying the app should not have to
@@ -106,7 +107,7 @@ install a runtime first. Pass `-FrameworkDependent` for a much smaller payload t
 2. Open **Options → Connect browsers**. Sluice registers itself with every Chromium browser
    and Firefox it finds, under `HKEY_CURRENT_USER` — no admin rights.
 3. In the browser: Extensions → Developer mode → **Load unpacked** →
-   `<install dir>\extension`.
+   `<install dir>\extension` (or `dist\app\extension` after `build.ps1`).
 4. Restart the browser.
 
 There is no extension ID to copy anywhere. An unpacked extension normally gets an ID derived

@@ -1,10 +1,17 @@
 <#
     Builds Sluice and stages an installer payload.
 
-    Usage
-      pwsh build.ps1                 # test + publish to dist\app
-      pwsh build.ps1 -Installer      # also compile the Inno Setup installer
-      pwsh build.ps1 -FrameworkDependent   # smaller, needs the .NET 10 Desktop Runtime
+    Usage (Windows PowerShell 5 or PowerShell 7)
+      powershell -ExecutionPolicy Bypass -File .\build.ps1        # test + publish to dist\app
+      powershell -ExecutionPolicy Bypass -File .\build.ps1 -Run   # ...and start Sluice
+      powershell -ExecutionPolicy Bypass -File .\build.ps1 -Installer   # also compile the installer
+      powershell -ExecutionPolicy Bypass -File .\build.ps1 -FrameworkDependent   # needs the .NET 10 Desktop Runtime
+
+    dist\app ends up with the app, the bridge and the browser extension (dist\app\extension),
+    which is where Options -> Connect browsers and "Load unpacked" expect to find them.
+
+    Keep this file plain ASCII: Windows PowerShell 5 reads a script without a BOM as ANSI, so
+    a UTF-8 dash or ellipsis turns into stray quote characters and the script fails to parse.
 
     Self-contained by default: a download manager someone tries once should not first make
     them install a runtime.
@@ -12,6 +19,7 @@
 [CmdletBinding()]
 param(
     [switch]$Installer,
+    [switch]$Run,
     [switch]$FrameworkDependent,
     [switch]$SkipTests,
     [switch]$Sign,
@@ -49,17 +57,18 @@ function Invoke-Sign {
 
     # A timestamp is what keeps a signature valid after the certificate expires. Without
     # one, every signed binary goes bad the day the certificate does.
-    $args = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', $TimestampUrl)
+    # Not $args: that is PowerShell's automatic variable for unbound arguments.
+    $signArgs = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', $TimestampUrl)
 
-    if ($Thumbprint)      { $args += @('/sha1', $Thumbprint) }
+    if ($Thumbprint)      { $signArgs += @('/sha1', $Thumbprint) }
     elseif ($CertPath)    {
-        $args += @('/f', $CertPath)
-        if ($CertPassword) { $args += @('/p', $CertPassword) }
+        $signArgs += @('/f', $CertPath)
+        if ($CertPassword) { $signArgs += @('/p', $CertPassword) }
     }
     else { throw "Pass -CertPath (with -CertPassword) or -Thumbprint when using -Sign." }
 
     foreach ($file in $Files) {
-        & $signtool @args $file
+        & $signtool @signArgs $file
         if ($LASTEXITCODE -ne 0) { throw "Signing failed for $file" }
     }
     Write-Host "      signed $($Files.Count) file(s)" -ForegroundColor DarkGray
@@ -101,11 +110,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Publish failed for Sluice.Bridge' }
 
 Copy-Item (Join-Path $root 'src\Sluice.App\Assets\sluice.ico') $payload -Force
 
+# The browser extension sits next to the app, as the installer lays it out. The host manifest
+# and the ID file are left out: the app writes its own manifest for this folder.
+$extensionOut = Join-Path $payload 'extension'
+Copy-Item (Join-Path $root 'src\Sluice.Extension') $extensionOut -Recurse -Force
+Remove-Item (Join-Path $extensionOut 'com.sluice.bridge.json'), (Join-Path $extensionOut 'EXTENSION_ID') `
+    -ErrorAction SilentlyContinue
+
 $size = (Get-ChildItem $payload -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("      payload: {0:N1} MB" -f $size) -ForegroundColor DarkGray
 
 if ($Sign) {
-    Write-Host "      signing binaries…" -ForegroundColor DarkGray
+    Write-Host "      signing binaries..." -ForegroundColor DarkGray
     Invoke-Sign -Files (Get-ChildItem $payload -Recurse -Include *.exe, *.dll |
         Where-Object { $_.Name -like 'Sluice*' } | Select-Object -ExpandProperty FullName)
 }
@@ -136,7 +152,12 @@ else {
 }
 
 Write-Host "`nDone. Run $payload\Sluice.App.exe" -ForegroundColor Green
+Write-Host "Browser extension: $extensionOut (Load unpacked)" -ForegroundColor Green
 if (-not $Sign) {
-    Write-Host "Not signed — SmartScreen will warn on another machine. See docs/SIGNING.md." `
+    Write-Host "Not signed - SmartScreen will warn on another machine. See docs/SIGNING.md." `
         -ForegroundColor Yellow
+}
+
+if ($Run) {
+    Start-Process (Join-Path $payload 'Sluice.App.exe')
 }

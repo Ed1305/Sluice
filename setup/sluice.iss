@@ -44,7 +44,7 @@ Name: "startup";      Description: "Start {#AppName} when Windows starts"; Group
 [Files]
 Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\src\Sluice.App\Assets\sluice.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\src\Sluice.Extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "com.sluice.bridge.json,EXTENSION_ID"
+; The browser extension comes in with dist\app (build.ps1 copies it to dist\app\extension).
 
 [Icons]
 Name: "{group}\{#AppName}";          Filename: "{app}\{#AppExe}"
