@@ -184,6 +184,8 @@ else {
 
 Write-Host "`nDone. Run $payload\Sluice.App.exe" -ForegroundColor Green
 Write-Host "Browser extension: $extensionOut (Load unpacked)" -ForegroundColor Green
+Write-Host "Start Sluice once after each build: it checks the browser link to its bridge and repairs it." `
+    -ForegroundColor Green
 if (-not $Sign) {
     Write-Host "Not signed - SmartScreen will warn on another machine. See docs/SIGNING.md." `
         -ForegroundColor Yellow

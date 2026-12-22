@@ -542,10 +542,18 @@
       }, 2500);
     } else {
       paint(state);
-      openNote(state,
-        "Sluice didn't answer, so nothing was downloaded.",
-        "Check that Sluice is installed on this PC, then try again." +
-          (reply && reply.detail ? ` (${reply.detail})` : ""));
+      const detail = (reply && reply.detail) || "";
+      if (/native messaging host not found/i.test(detail)) {
+        // Chrome has no record of where Sluice is: the link Options > Connect browsers made
+        // is missing (an older build kept it in the folder each rebuild clears).
+        openNote(state,
+          "Chrome can't find Sluice, so nothing was downloaded.",
+          "Open Sluice once and it reconnects itself, or use Options > Connect browsers in Sluice. Then try again.");
+      } else {
+        openNote(state,
+          "Sluice didn't answer, so nothing was downloaded.",
+          "Check that Sluice is installed on this PC, then try again." + (detail ? ` (${detail})` : ""));
+      }
     }
     state.playedAt = Date.now();
     schedule();

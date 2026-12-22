@@ -48,6 +48,7 @@ public static class Program
         await RequestContextTests.RunAllAsync();
         await VideoTrackTests.RunAllAsync();
         await SplitTrackTests.RunAllAsync();
+        await HostRegistrationTests.RunAllAsync();
         await SpiderTests.RunAllAsync();
 
         return Summarise();
