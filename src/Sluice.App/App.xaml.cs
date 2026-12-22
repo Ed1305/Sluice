@@ -62,6 +62,13 @@ public partial class App : System.Windows.Application
         _pipeCts = new CancellationTokenSource();
         _ = PipeTransport.ListenAsync(OnBrowserMessageAsync, _pipeCts.Token);
 
+        // A rebuild or a moved folder can leave the browser pointing at a host manifest that
+        // is gone. Put it right quietly, for browsers the user already connected.
+        _ = Task.Run(() =>
+        {
+            try { Services.BrowserSetup.RepairConnections(); } catch { }
+        });
+
         OfferBrowserSetupOnce(startHidden);
     }
 

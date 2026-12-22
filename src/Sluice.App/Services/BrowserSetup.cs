@@ -83,13 +83,14 @@ public static class BrowserSetup
                 .ToList();
         }
 
-        string chromiumManifest = Path.Combine(AppContext.BaseDirectory, HostName + ".json");
-        string firefoxManifest = Path.Combine(AppContext.BaseDirectory, HostName + ".firefox.json");
+        // Not beside the app: build.ps1 clears dist\app on every build, and a manifest there
+        // vanished with it, leaving the browser with "native messaging host not found".
+        string chromiumManifest = ChromiumManifestPath;
+        string firefoxManifest = FirefoxManifestPath;
 
         try
         {
-            WriteManifest(chromiumManifest, bridge, firefox: false);
-            WriteManifest(firefoxManifest, bridge, firefox: true);
+            WriteManifests(bridge);
         }
         catch (Exception ex)
         {
@@ -124,28 +125,60 @@ public static class BrowserSetup
         return results;
     }
 
-    private static void WriteManifest(string path, string bridgePath, bool firefox)
-    {
-        object manifest = firefox
-            ? new
-            {
-                name = HostName,
-                description = "Sluice native messaging bridge",
-                path = bridgePath,
-                type = "stdio",
-                allowed_extensions = new[] { FirefoxAddonId }
-            }
-            : new
-            {
-                name = HostName,
-                description = "Sluice native messaging bridge",
-                path = bridgePath,
-                type = "stdio",
-                allowed_origins = new[] { $"chrome-extension://{ExtensionId}/" }
-            };
+    /// <summary>A folder no build or reinstall clears: %LOCALAPPDATA%\Sluice\native-host.</summary>
+    public static string ManifestFolder => Ipc.HostRegistration.DefaultManifestFolder;
+    public static string ChromiumManifestPath => Path.Combine(ManifestFolder, HostName + ".json");
+    public static string FirefoxManifestPath => Path.Combine(ManifestFolder, HostName + ".firefox.json");
 
-        File.WriteAllText(path,
-            JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+    private static void WriteManifests(string bridgePath)
+    {
+        Directory.CreateDirectory(ManifestFolder);
+        File.WriteAllText(ChromiumManifestPath, Ipc.HostRegistration.ChromiumManifestJson(bridgePath, ExtensionId));
+        File.WriteAllText(FirefoxManifestPath, Ipc.HostRegistration.FirefoxManifestJson(bridgePath, FirefoxAddonId));
+    }
+
+    /// <summary>
+    /// Run at every start. For each browser that is already connected, make sure the manifest
+    /// it points at still exists and names this copy's bridge; rewrite it if not. Browsers the
+    /// user never connected are not touched, and a link an installed Sluice made is left alone.
+    /// Returns the browsers it repaired.
+    /// </summary>
+    public static IReadOnlyList<string> RepairConnections()
+    {
+        var repaired = new List<string>();
+        string bridge = BridgePath;
+        bool bridgeExists = File.Exists(bridge);
+        bool written = false;
+
+        foreach (var target in Targets)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(
+                    $@"{target.RegistryKey}\NativeMessagingHosts\{HostName}", writable: true);
+                if (key is null) continue;                       // never connected
+
+                var registered = key.GetValue(null) as string;
+                bool exists = registered is { Length: > 0 } && File.Exists(registered);
+                string? named = exists ? Ipc.HostRegistration.BridgePathIn(File.ReadAllText(registered!)) : null;
+
+                if (!Ipc.HostRegistration.NeedsRepair(registered, exists, named, ManifestFolder, bridge, bridgeExists))
+                    continue;
+
+                if (!written)
+                {
+                    WriteManifests(bridge);
+                    written = true;
+                }
+                key.SetValue(null, target.IsFirefox ? FirefoxManifestPath : ChromiumManifestPath);
+                repaired.Add(target.Name);
+            }
+            catch
+            {
+                // One browser's registry key failing must not stop the app starting.
+            }
+        }
+        return repaired;
     }
 
     /// <summary>Remove the registrations again, for a clean uninstall or a reset.</summary>
